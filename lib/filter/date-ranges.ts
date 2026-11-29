@@ -30,12 +30,12 @@ export function buildMonthlyChunks(start: string, end: string): DateChunk[] {
 
 export function getRequiredHistoryStart({ startDate, historySyncedThrough, today }: { startDate: string | null; historySyncedThrough: string | null; today: string }) {
   if (!historySyncedThrough) return startDate;
-  const yesterday = addDays(today, -1);
-  return historySyncedThrough < yesterday ? historySyncedThrough : yesterday;
+  const overlapStart = addDays(today, -3);
+  return historySyncedThrough < overlapStart ? historySyncedThrough : overlapStart;
 }
 
 export function getAccountSpendHistoryStart({ earliestStart, spendHistorySyncedThrough, today }: { earliestStart: string | null; spendHistorySyncedThrough: string | null; today: string }) {
   if (!spendHistorySyncedThrough) return earliestStart && earliestStart <= today ? earliestStart : today;
-  const yesterday = addDays(today, -1);
-  return spendHistorySyncedThrough < yesterday ? spendHistorySyncedThrough : yesterday;
+  const overlapStart = addDays(today, -3);
+  return spendHistorySyncedThrough < overlapStart ? spendHistorySyncedThrough : overlapStart;
 }
