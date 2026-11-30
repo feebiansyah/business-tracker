@@ -10,6 +10,7 @@ test("group report labels each origin, keeps unknown values and exposes no combi
     "@/components/dashboard/shopee-performance-card":loadTs("components/dashboard/shopee-performance-card.tsx",{
       "next/link":{default:({children,...p})=>React.createElement("a",p,children)},
       "./dashboard-page-size-select":{DashboardPageSizeSelect:()=>null},
+      "./wl-daily-spend-modal":{WlDailySpendModal:()=>null},
     }),
     "next/link":{default:({children,...p})=>React.createElement("a",p,children)},
     "@/components/traffic-balances/traffic-balances":{TrafficBalances:()=>null},
@@ -28,12 +29,14 @@ test("group report labels each origin, keeps unknown values and exposes no combi
   assert.match(html,/href="\/shopee\/1"/);
   assert.match(html,/Data sebagian/);
   assert.match(html,/Tanpa data Spend: Akun 2/);
+  assert.doesNotMatch(html,/<button[^>]*>13 Nov 2026<\/button>/);
 });
 
 test("individual performance card keeps its baseline content apart from striped row styling",()=>{
   const {ShopeePerformanceCard}=loadTs("components/dashboard/shopee-performance-card.tsx",{
     "next/link":{default:({children,...p})=>React.createElement("a",p,children)},
     "./dashboard-page-size-select":{DashboardPageSizeSelect:()=>null},
+    "./wl-daily-spend-modal":{WlDailySpendModal:()=>null},
   });
   const account={id:1,name:"Individual",wlCount:1,summary:{budget:100,costWithFee:105,commission:300,profit:195,profitPercent:185.71},days:[{date:"2026-11-13",budget:100,costWithFee:105,commission:300,profit:195,profitPercent:185.71}],state:{sort:"date",dir:"desc",page:1,pageSize:25},pagination:{total:1,page:1,pageCount:1,pageSize:25}};
   const props={account,dashboardState:{from:"",to:"",accounts:{1:account.state}}};
