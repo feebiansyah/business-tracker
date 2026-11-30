@@ -35,6 +35,7 @@ test("Overview and import history stripe data rows only, leaving empty states un
   const {ShopeePerformanceCard}=loadTs("components/dashboard/shopee-performance-card.tsx",{
     "next/link":{default:({children,...p})=>React.createElement("a",p,children)},
     "./dashboard-page-size-select":{DashboardPageSizeSelect:()=>null},
+    "./wl-daily-spend-modal":{WlDailySpendModal:()=>null},
   });
   const {ImportHistoryTable}=loadTs("components/shopee-import/import-history-table.tsx");
   const day={date:"2026-11-18",budget:100,costWithFee:105,commission:200,profit:95,profitPercent:90.47};
