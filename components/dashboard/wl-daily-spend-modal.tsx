@@ -53,7 +53,7 @@ export function WlDailySpendModal({ shopeeAccountId, date, onClose }: { shopeeAc
 
   const hasStoredSpend = detail?.rows.some((row) => row.spend !== null) ?? false;
   return <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Spend per WL ${displayDate(date)}`} className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-slate-950/60 p-0 sm:p-3" onClick={() => { if (modalShouldClose("overlay")) onClose(); }}>
-    <div className="flex h-dvh max-h-dvh w-full max-w-5xl min-w-0 flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90dvh] sm:rounded-xl" onClick={(event) => event.stopPropagation()}>
+    <div className="flex h-dvh max-h-dvh w-full max-w-5xl min-w-0 flex-col overflow-hidden bg-white shadow-2xl sm:h-[90dvh] sm:max-h-[90dvh] sm:rounded-xl" onClick={(event) => event.stopPropagation()}>
       <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div className="min-w-0"><p className="text-xs font-medium text-slate-500">Spend per WL</p><h2 className="truncate text-lg font-semibold text-slate-950">{displayDate(date)}</h2></div>
         <button ref={closeButtonRef} type="button" aria-label="Tutup modal" className="flex size-8 shrink-0 items-center justify-center rounded-md text-xl text-slate-500 hover:bg-slate-100" onClick={() => { if (modalShouldClose("close-button")) onClose(); }}>×</button>
