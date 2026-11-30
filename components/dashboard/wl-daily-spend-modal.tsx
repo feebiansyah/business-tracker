@@ -5,7 +5,7 @@ import { getWlDailySpendAction } from "@/app/shopee/[id]/overview-actions";
 import type { WlDailySpendDetail } from "@/lib/dashboard/wl-daily-spend";
 import { formatRupiah } from "@/lib/filter/table-utils";
 import { StatusBadge } from "@/components/shopee/status-badge";
-import { modalScrollLockStyles, modalShouldClose } from "./wl-daily-spend-modal-state";
+import { modalShouldClose } from "./wl-daily-spend-modal-state";
 
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
 const displayDate = (date: string) => dateFormatter.format(new Date(`${date}T00:00:00.000Z`));
@@ -30,19 +30,6 @@ export function WlDailySpendModal({ shopeeAccountId, date, onClose }: { shopeeAc
   }, [date, shopeeAccountId]);
 
   useEffect(() => {
-    const body = document.body;
-    const root = document.documentElement;
-    const previousBodyOverflow = body.style.overflow;
-    const rootOverflow = root.style.overflow;
-    Object.assign(root.style, modalScrollLockStyles());
-    Object.assign(body.style, modalScrollLockStyles());
-    return () => {
-      body.style.overflow = previousBodyOverflow;
-      root.style.overflow = rootOverflow;
-    };
-  }, []);
-
-  useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeButtonRef.current?.focus();
     function keydown(event: KeyboardEvent) {
@@ -61,13 +48,13 @@ export function WlDailySpendModal({ shopeeAccountId, date, onClose }: { shopeeAc
   }, [onClose]);
 
   const hasStoredSpend = detail?.rows.some((row) => row.spend !== null) ?? false;
-  return <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Spend per WL ${displayDate(date)}`} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-0 sm:p-3" onClick={() => { if (modalShouldClose("overlay")) onClose(); }}>
+  return <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Spend per WL ${displayDate(date)}`} className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-slate-950/60 p-0 sm:p-3" onClick={() => { if (modalShouldClose("overlay")) onClose(); }}>
     <div className="flex h-dvh max-h-dvh w-full max-w-2xl min-w-0 flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90dvh] sm:rounded-xl" onClick={(event) => event.stopPropagation()}>
       <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div className="min-w-0"><p className="text-xs font-medium text-slate-500">Spend per WL</p><h2 className="truncate text-lg font-semibold text-slate-950">{displayDate(date)}</h2></div>
         <button ref={closeButtonRef} type="button" aria-label="Tutup modal" className="flex size-8 shrink-0 items-center justify-center rounded-md text-xl text-slate-500 hover:bg-slate-100" onClick={() => { if (modalShouldClose("close-button")) onClose(); }}>×</button>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-3 sm:p-4">
         {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : !detail ? <p className="p-6 text-center text-sm text-slate-500">Memuat rincian…</p> : <>
           {!detail.complete && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Data sebagian.</span> {detail.missingCount} WL tidak memiliki data Spend pada tanggal ini.</p>}
           <div className="overflow-hidden rounded-lg border border-slate-200">

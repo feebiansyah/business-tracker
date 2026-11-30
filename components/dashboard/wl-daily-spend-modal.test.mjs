@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { modalScrollLockStyles, modalShouldClose } from "./wl-daily-spend-modal-state.ts";
+import { modalShouldClose } from "./wl-daily-spend-modal-state.ts";
 
 test("WL Spend modal closes only for its close controls", () => {
   assert.equal(modalShouldClose("overlay"), true);
@@ -9,13 +9,6 @@ test("WL Spend modal closes only for its close controls", () => {
   assert.equal(modalShouldClose("keydown", "Escape"), true);
   assert.equal(modalShouldClose("content"), false);
   assert.equal(modalShouldClose("keydown", "Enter"), false);
-});
-
-test("WL Spend modal locks background scrolling without shifting the app or sidebar", () => {
-  const styles = modalScrollLockStyles();
-  assert.deepEqual(styles, { overflow: "hidden" });
-  assert.equal("left" in styles, false);
-  assert.equal("position" in styles, false);
 });
 
 test("Overview date is a button that opens the scoped WL Spend modal without changing table geometry", async () => {
@@ -50,7 +43,8 @@ test("WL Spend modal loads stored data on open and exposes loading, error, parti
   assert.match(source, /aria-modal="true"/);
   assert.match(source, /modalShouldClose\("keydown", event\.key\)/);
   assert.match(source, /modalShouldClose\("overlay"\)/);
-  assert.match(source, /document\.body/);
+  assert.doesNotMatch(source, /document\.body|document\.documentElement|modalScrollLockStyles/);
+  assert.match(source, /overscroll-contain/);
   assert.match(source, /previousFocus/);
   assert.match(source, /focusable/);
   assert.match(source, /event\.key === "Tab"/);
