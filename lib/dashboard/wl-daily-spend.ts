@@ -8,12 +8,14 @@ export type WlDailySpendRow = {
   name: string;
   status: string;
   spend: string | null;
+  costWithFee: string | null;
 };
 
 export type WlDailySpendDetail = {
   date: string;
   rows: WlDailySpendRow[];
   totalSpend: string;
+  totalCostWithFee: string;
   missingCount: number;
   complete: boolean;
 };
@@ -45,7 +47,20 @@ export async function getWlDailySpend(db: WlDailySpendDb, shopeeAccountId: numbe
     const spend = account.dailySpends[0]?.spend.toString() ?? null;
     if (spend === null) missingCount += 1;
     else total = total.plus(spend);
-    return { metaAccountId: account.id, name: account.name, status: account.status, spend };
+    return {
+      metaAccountId: account.id,
+      name: account.name,
+      status: account.status,
+      spend,
+      costWithFee: spend === null ? null : new Decimal(spend).mul("1.05").toString(),
+    };
   });
-  return { date, rows, totalSpend: total.toString(), missingCount, complete: missingCount === 0 };
+  return {
+    date,
+    rows,
+    totalSpend: total.toString(),
+    totalCostWithFee: total.mul("1.05").toString(),
+    missingCount,
+    complete: missingCount === 0,
+  };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { modalShouldClose } from "./wl-daily-spend-modal-state.ts";
+import { modalScrollLockStyles, modalShouldClose } from "./wl-daily-spend-modal-state.ts";
 
 test("WL Spend modal closes only for its close controls", () => {
   assert.equal(modalShouldClose("overlay"), true);
@@ -9,6 +9,13 @@ test("WL Spend modal closes only for its close controls", () => {
   assert.equal(modalShouldClose("keydown", "Escape"), true);
   assert.equal(modalShouldClose("content"), false);
   assert.equal(modalShouldClose("keydown", "Enter"), false);
+});
+
+test("WL Spend modal locks background scrolling without shifting the app or sidebar", () => {
+  const styles = modalScrollLockStyles();
+  assert.deepEqual(styles, { overflow: "hidden" });
+  assert.equal("left" in styles, false);
+  assert.equal("position" in styles, false);
 });
 
 test("Overview date is a button that opens the scoped WL Spend modal without changing table geometry", async () => {
@@ -37,6 +44,8 @@ test("WL Spend modal loads stored data on open and exposes loading, error, parti
   assert.match(source, /Data sebagian/);
   assert.match(source, /Tidak ada data/);
   assert.match(source, /Total Spend/);
+  assert.match(source, />\+5%<\/th>/);
+  assert.match(source, /Total \+5%/);
   assert.match(source, /role="dialog"/);
   assert.match(source, /aria-modal="true"/);
   assert.match(source, /modalShouldClose\("keydown", event\.key\)/);
@@ -48,6 +57,8 @@ test("WL Spend modal loads stored data on open and exposes loading, error, parti
   assert.match(source, /\.focus\(\)/);
   assert.match(source, /hasStoredSpend/);
   assert.match(source, /hasStoredSpend \? money\(detail\.totalSpend\) : "Tidak ada data"/);
+  assert.match(source, /hasStoredSpend \? money\(detail\.totalCostWithFee\) : "Tidak ada data"/);
+  assert.doesNotMatch(source, /left: `-\$\{x\}px`/);
 });
 
 test("single-account page opts in to WL Spend while Overview Gabungan remains read-only", async () => {
