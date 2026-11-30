@@ -5,7 +5,7 @@ import { getWlDailySpendAction } from "@/app/shopee/[id]/overview-actions";
 import type { WlDailySpendDetail } from "@/lib/dashboard/wl-daily-spend";
 import { formatRupiah } from "@/lib/filter/table-utils";
 import { StatusBadge } from "@/components/shopee/status-badge";
-import { modalShouldClose } from "./wl-daily-spend-modal-state";
+import { modalScrollLockStyles, modalShouldClose } from "./wl-daily-spend-modal-state";
 
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
 const displayDate = (date: string) => dateFormatter.format(new Date(`${date}T00:00:00.000Z`));
@@ -32,16 +32,13 @@ export function WlDailySpendModal({ shopeeAccountId, date, onClose }: { shopeeAc
   useEffect(() => {
     const body = document.body;
     const root = document.documentElement;
-    const x = window.scrollX;
-    const y = window.scrollY;
-    const previous = { overflow: body.style.overflow, position: body.style.position, top: body.style.top, left: body.style.left, width: body.style.width };
+    const previousBodyOverflow = body.style.overflow;
     const rootOverflow = root.style.overflow;
-    root.style.overflow = "hidden";
-    Object.assign(body.style, { overflow: "hidden", position: "fixed", top: `-${y}px`, left: `-${x}px`, width: "100%" });
+    Object.assign(root.style, modalScrollLockStyles());
+    Object.assign(body.style, modalScrollLockStyles());
     return () => {
-      Object.assign(body.style, previous);
+      body.style.overflow = previousBodyOverflow;
       root.style.overflow = rootOverflow;
-      window.scrollTo({ left: x, top: y, behavior: "instant" });
     };
   }, []);
 
@@ -74,7 +71,7 @@ export function WlDailySpendModal({ shopeeAccountId, date, onClose }: { shopeeAc
         {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : !detail ? <p className="p-6 text-center text-sm text-slate-500">Memuat rincian…</p> : <>
           {!detail.complete && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Data sebagian.</span> {detail.missingCount} WL tidak memiliki data Spend pada tanggal ini.</p>}
           <div className="overflow-hidden rounded-lg border border-slate-200">
-            <div className="overflow-x-auto"><table className="w-full min-w-105 text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2 font-medium">WL</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Spend</th></tr></thead><tbody className="divide-y divide-slate-200">{detail.rows.map((row) => <tr key={row.metaAccountId}><td className="px-3 py-2 font-medium text-slate-950">{row.name}</td><td className="px-3 py-2"><StatusBadge status={row.status} /></td><td className="whitespace-nowrap px-3 py-2 text-right">{row.spend === null ? <span className="text-amber-800">Tidak ada data</span> : money(row.spend)}</td></tr>)}{detail.rows.length === 0 && <tr><td colSpan={3} className="px-3 py-8 text-center text-slate-500">Belum ada WL terhubung.</td></tr>}</tbody><tfoot className="border-t border-slate-300 bg-slate-50 font-semibold"><tr><td colSpan={2} className="px-3 py-3">Total Spend</td><td className="whitespace-nowrap px-3 py-3 text-right">{hasStoredSpend ? money(detail.totalSpend) : "Tidak ada data"}</td></tr></tfoot></table></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-130 text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2 font-medium">WL</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Spend</th><th className="px-3 py-2 text-right font-medium">+5%</th></tr></thead><tbody className="divide-y divide-slate-200">{detail.rows.map((row) => <tr key={row.metaAccountId}><td className="px-3 py-2 font-medium text-slate-950">{row.name}</td><td className="px-3 py-2"><StatusBadge status={row.status} /></td><td className="whitespace-nowrap px-3 py-2 text-right">{row.spend === null ? <span className="text-amber-800">Tidak ada data</span> : money(row.spend)}</td><td className="whitespace-nowrap px-3 py-2 text-right">{row.costWithFee === null ? <span className="text-amber-800">Tidak ada data</span> : money(row.costWithFee)}</td></tr>)}{detail.rows.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">Belum ada WL terhubung.</td></tr>}</tbody><tfoot className="border-t border-slate-300 bg-slate-50 font-semibold"><tr><td colSpan={2} className="px-3 py-3">Total</td><td className="whitespace-nowrap px-3 py-3 text-right"><span className="sr-only">Total Spend: </span>{hasStoredSpend ? money(detail.totalSpend) : "Tidak ada data"}</td><td className="whitespace-nowrap px-3 py-3 text-right"><span className="sr-only">Total +5%: </span>{hasStoredSpend ? money(detail.totalCostWithFee) : "Tidak ada data"}</td></tr></tfoot></table></div>
           </div>
         </>}
       </div>
