@@ -41,6 +41,14 @@ test("WL modal renders seven columns, missing/import states, financial colors an
   assert.match(footer,/text-emerald-600/);
 });
 
+test("WL modal freezes the table header and total footer inside one scroll area",async()=>{
+  const source=await readFile(new URL("./wl-daily-spend-modal.tsx",import.meta.url),"utf8");
+  assert.match(source,/min-h-0 flex-1 overflow-auto overscroll-contain/);
+  assert.match(source,/<thead className="[^"]*sticky top-0 z-10[^"]*bg-slate-50/);
+  assert.match(source,/<tfoot className="[^"]*sticky bottom-0 z-10[^"]*bg-slate-50/);
+  assert.doesNotMatch(source,/document\.body|document\.documentElement/);
+});
+
 test("WL Spend modal closes only for its close controls", () => {
   assert.equal(modalShouldClose("overlay"), true);
   assert.equal(modalShouldClose("close-button"), true);
