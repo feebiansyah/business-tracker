@@ -2,6 +2,44 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { modalShouldClose } from "./wl-daily-spend-modal-state.ts";
+import { createRequire } from "node:module";
+import { loadTs } from "../../lib/filter/sync-baseline.test.mjs";
+
+test("WL modal renders seven columns, missing/import states, financial colors and aggregate footer",()=>{
+  const require=createRequire(import.meta.url),React=require("react"),{renderToStaticMarkup}=require("react-dom/server");
+  const rows=[
+    {metaAccountId:1,name:"Positive",status:"ACTIVE",spend:"100",costWithFee:"105",commission:"210",profit:"105",profitPercent:"100"},
+    {metaAccountId:2,name:"Negative",status:"INACTIVE",spend:"100",costWithFee:"105",commission:"50",profit:"-55",profitPercent:"-52.38095238095238"},
+    {metaAccountId:3,name:"Zero",status:"ACTIVE",spend:"100",costWithFee:"105",commission:"105",profit:"0",profitPercent:"0"},
+    {metaAccountId:4,name:"Missing",status:"ACTIVE",spend:null,costWithFee:null,commission:null,profit:null,profitPercent:null},
+    {metaAccountId:5,name:"Imported zero",status:"ACTIVE",spend:"0",costWithFee:"0",commission:"0",profit:"0",profitPercent:null},
+  ];
+  const detail={date:"2026-11-30",rows,totalSpend:"300",totalCostWithFee:"315",totalCommission:"365",totalProfit:"50",totalProfitPercent:"15.873015873015873",missingCount:1,complete:false};
+  let hook=0;
+  const api=loadTs("components/dashboard/wl-daily-spend-modal.tsx",{
+    react:{...React,useState:value=>[hook++===0?detail:value,()=>{}],useRef:()=>({current:null}),useEffect:()=>{}},
+    "@/app/shopee/[id]/overview-actions":{getWlDailySpendAction:()=>{throw Error("render must not fetch");}},
+    "@/components/shopee/status-badge":loadTs("components/shopee/status-badge.tsx"),
+  });
+  const html=renderToStaticMarkup(React.createElement(api.WlDailySpendModal,{shopeeAccountId:7,date:"2026-11-30",onClose:()=>{}}));
+  assert.equal((html.match(/<th\b/g)||[]).length,7);
+  for(const label of ["Komisi","Profit","% Profit"])assert(html.includes(">"+label+"</th>"));
+  const body=html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/)[1];
+  const rendered=[...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(row=>[...row[1].matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)]);
+  for(const [index,tone] of [[0,"text-emerald-600"],[1,"text-red-600"],[2,"text-slate-950"],[3,"text-slate-950"],[4,"text-slate-950"]]){
+    for(const col of [5,6])assert(rendered[index][col][1].includes(tone));
+    for(const col of [2,3,4]){
+      assert.doesNotMatch(rendered[index][col][1],/text-(red|emerald|amber)/);
+      assert.doesNotMatch(rendered[index][col][2],/text-(red|emerald|amber)/);
+    }
+  }
+  assert.match(rendered[3][2][2],/Tidak ada data/);assert.match(rendered[3][4][2],/Belum import/);
+  assert.equal(rendered[3][5][2],"—");assert.equal(rendered[3][6][2],"—");
+  assert.match(rendered[4][4][2],/Rp\s*0/);assert.equal(rendered[4][6][2],"—");
+  const footer=html.match(/<tfoot[^>]*>([\s\S]*?)<\/tfoot>/)[1];
+  assert.match(footer,/Total Komisi/);assert.match(footer,/Total Profit/);assert.match(footer,/15\.87%/);
+  assert.match(footer,/text-emerald-600/);
+});
 
 test("WL Spend modal closes only for its close controls", () => {
   assert.equal(modalShouldClose("overlay"), true);
