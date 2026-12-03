@@ -48,6 +48,7 @@ export function CampaignAnalysisModal({ campaignName, wlName, mode, result, onCl
         <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-2">
           <div><dt className="text-slate-500">Batas analisis (D-1 WIB)</dt><dd className="font-medium">{result.cutoffDate ?? "—"}</dd></div>
           <div><dt className="text-slate-500">Sync Meta terakhir</dt><dd className="font-medium">{result.lastMetaSyncAt ? `${readTime.format(new Date(result.lastMetaSyncAt))} WIB` : "Belum tersedia"}</dd></div>
+          <div><dt className="text-slate-500">Checkpoint Sync Meta campaign</dt><dd className="font-medium">{result.historySyncedThrough ?? "Belum tersedia"} · {result.historySyncedThrough && result.cutoffDate && result.historySyncedThrough >= result.cutoffDate ? "Mencakup D-1" : "Belum mencakup D-1"}</dd></div>
           <div><dt className="text-slate-500">Import komisi hari spend terbaru</dt><dd>{result.latestCommissionImport ? `${result.latestCommissionImport.date}: ${result.latestCommissionImport.covered ? "Sudah diimpor" : "Belum Import"}` : "Belum ada hari spend yang dapat diperiksa"}</dd></div>
           <div><dt className="text-slate-500">Hari spend dalam evaluasi</dt><dd>{result.usedDates.length} hari · {result.completeSpendDays} lengkap</dd></div>
           <div><dt className="text-slate-500">Status campaign</dt><dd>{result.campaignStatus ?? "Belum diketahui"}</dd></div>

@@ -8,7 +8,7 @@ import { analyzeCampaign } from "../../lib/filter/campaign-analysis.ts";
 const require = createRequire(import.meta.url), React = require("react"), { renderToStaticMarkup: render } = require("react-dom/server");
 const path = "components/filter/campaign-analysis-modal.tsx";
 const api = existsSync(new URL("./campaign-analysis-modal.tsx", import.meta.url)) ? loadTs(path) : {};
-const result = analyzeCampaign({ mode: "filter", now: "2026-12-03T03:00:00Z", lastMetaSyncAt: "2026-12-03T01:00:00Z", campaignStatus: "ACTIVE", wlStatus: "ACTIVE", daily: ["2026-12-02", "2026-12-01", "2026-11-30"].map(date => ({ date, spend: "25000", commission: "31500", commissionCovered: true })) });
+const result = analyzeCampaign({ mode: "filter", now: "2026-12-03T03:00:00Z", lastMetaSyncAt: "2026-12-03T01:00:00Z", historySyncedThrough: "2026-12-02", campaignStatus: "ACTIVE", wlStatus: "ACTIVE", daily: ["2026-12-02", "2026-12-01", "2026-11-30"].map(date => ({ date, spend: "25000", commission: "31500", commissionCovered: true })) });
 test("analysis modal exists", () => assert.equal(typeof api.CampaignAnalysisModal, "function"));
 test("modal exposes reasons, dates, sync WIB, exact totals and import state with only a close control", () => {
   const html = render(React.createElement(api.CampaignAnalysisModal, { campaignName: "Campaign One", wlName: "WL One", mode: "filter", result, onClose: () => {} }));
@@ -16,6 +16,14 @@ test("modal exposes reasons, dates, sync WIB, exact totals and import state with
   assert.match(html, /role="dialog"/); assert.equal((html.match(/<button\b/g) || []).length, 1);
   assert.doesNotMatch(html, /<form|Kelola Iklan|>Simpan<|>UP<|>OFF<|>Aktifkan</);
   assert.match(html, /overscroll-contain/);
+});
+test("modal shows campaign checkpoint separately from account Sync timestamp, including missing and stale states", () => {
+  for (const historySyncedThrough of [null, "2026-12-01", "2026-12-02"]) {
+    const html = render(React.createElement(api.CampaignAnalysisModal, { campaignName: "Campaign", wlName: "WL", mode: "filter", result: { ...result, historySyncedThrough }, onClose: () => {} }));
+    assert.match(html, /Checkpoint Sync Meta campaign/);
+    assert(html.includes(historySyncedThrough ?? "Belum tersedia"));
+    assert.match(html, /Sync Meta terakhir/);
+  }
 });
 test("every badge has visible accessible text, never color alone", () => {
   for (const [label, text] of Object.entries({ UP_CANDIDATE: "Kandidat UP", REACTIVATION_CANDIDATE: "Kandidat Aktifkan", REVIEW_OFF: "Tinjau OFF", HOLD_OBSERVE: "Pantau", INSUFFICIENT_DATA: "Data Belum Cukup", ANALYSIS_UNAVAILABLE: "Analisis Tidak Tersedia" })) {

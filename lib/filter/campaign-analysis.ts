@@ -4,12 +4,12 @@ import type { CampaignMode } from "./campaign-modes.ts";
 const Exact = Decimal.clone({ precision: 65 });
 export type CampaignAnalysisLabel = "INSUFFICIENT_DATA" | "REVIEW_OFF" | "UP_CANDIDATE" | "REACTIVATION_CANDIDATE" | "HOLD_OBSERVE" | "ANALYSIS_UNAVAILABLE";
 export type AnalysisDay = { date: string; spend: string | null; commission: string | null; commissionCovered: boolean };
-export type CampaignAnalysisInput = { mode: CampaignMode; campaignStatus: string | null; wlStatus: string | null; now: string; lastMetaSyncAt: string | null; daily: readonly AnalysisDay[] };
+export type CampaignAnalysisInput = { mode: CampaignMode; campaignStatus: string | null; wlStatus: string | null; now: string; lastMetaSyncAt: string | null; historySyncedThrough: string | null; daily: readonly AnalysisDay[] };
 export type CampaignAnalysisResult = {
   label: CampaignAnalysisLabel; confidence: "SEDANG" | "TIDAK_DINILAI"; reasons: string[];
   cutoffDate: string | null; usedDates: string[]; skippedDates: { date: string; reason: string }[]; completeSpendDays: number;
   totalSpend: string | null; costWithFee: string | null; totalCommission: string | null; profit: string | null; profitPercent: string | null;
-  campaignStatus: string | null; wlStatus: string | null; lastMetaSyncAt: string | null;
+  campaignStatus: string | null; wlStatus: string | null; lastMetaSyncAt: string | null; historySyncedThrough: string | null;
   latestCommissionImport: { date: string; covered: boolean } | null;
   reactivation: { eligible: boolean | null; reason: string }; warning: string;
 };
@@ -27,12 +27,12 @@ export function getAnalysisCutoff(now: string): string {
   return day.toISOString().slice(0, 10);
 }
 
-export function unavailableCampaignAnalysis(input: Pick<CampaignAnalysisInput, "now" | "campaignStatus" | "wlStatus" | "lastMetaSyncAt">): CampaignAnalysisResult {
+export function unavailableCampaignAnalysis(input: Pick<CampaignAnalysisInput, "now" | "campaignStatus" | "wlStatus" | "lastMetaSyncAt" | "historySyncedThrough">): CampaignAnalysisResult {
   let cutoffDate: string | null = null;
   try { cutoffDate = getAnalysisCutoff(input.now); } catch { /* No invented cutoff for an invalid clock. */ }
   return { label: "ANALYSIS_UNAVAILABLE", confidence: "TIDAK_DINILAI", reasons: ["Analisis gagal dibaca atau dihitung. Tidak ada rekomendasi bisnis yang dihasilkan."], cutoffDate, usedDates: [], skippedDates: [], completeSpendDays: 0,
     totalSpend: null, costWithFee: null, totalCommission: null, profit: null, profitPercent: null,
-    campaignStatus: input.campaignStatus, wlStatus: input.wlStatus, lastMetaSyncAt: input.lastMetaSyncAt, latestCommissionImport: null,
+    campaignStatus: input.campaignStatus, wlStatus: input.wlStatus, lastMetaSyncAt: input.lastMetaSyncAt, historySyncedThrough: input.historySyncedThrough, latestCommissionImport: null,
     reactivation: { eligible: null, reason: "Belum dapat dinilai." }, warning: analysisWarning };
 }
 
@@ -47,6 +47,10 @@ function totals(days: readonly AnalysisDay[]) {
 export function analyzeCampaign(input: CampaignAnalysisInput): CampaignAnalysisResult {
   try {
     const cutoffDate = getAnalysisCutoff(input.now);
+    if (!input.historySyncedThrough || input.historySyncedThrough < cutoffDate) {
+      return { ...unavailableCampaignAnalysis(input), label: "INSUFFICIENT_DATA",
+        reasons: [`Sync Meta campaign belum mencakup D-1 (${cutoffDate}). Checkpoint: ${input.historySyncedThrough ?? "belum tersedia"}. Histori lama tidak digunakan untuk menghasilkan sinyal.`] };
+    }
     const seen = new Set<string>(), skippedDates: CampaignAnalysisResult["skippedDates"] = [];
     const ordered = [...input.daily].sort((a, b) => b.date.localeCompare(a.date));
     const spendDays: AnalysisDay[] = [];
@@ -65,7 +69,7 @@ export function analyzeCampaign(input: CampaignAnalysisInput): CampaignAnalysisR
     const latest = spendDays[0];
     const result: CampaignAnalysisResult = { label: "INSUFFICIENT_DATA", confidence: "TIDAK_DINILAI", reasons: [], cutoffDate, usedDates: [], skippedDates, completeSpendDays: 0,
       totalSpend: null, costWithFee: null, totalCommission: null, profit: null, profitPercent: null,
-      campaignStatus: input.campaignStatus, wlStatus: input.wlStatus, lastMetaSyncAt: input.lastMetaSyncAt,
+      campaignStatus: input.campaignStatus, wlStatus: input.wlStatus, lastMetaSyncAt: input.lastMetaSyncAt, historySyncedThrough: input.historySyncedThrough,
       latestCommissionImport: latest ? { date: latest.date, covered: latest.commissionCovered } : null, reactivation, warning: analysisWarning };
     const summarizeWindow = (days: AnalysisDay[]) => {
       result.usedDates = days.map(day => day.date);
