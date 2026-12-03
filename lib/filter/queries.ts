@@ -7,8 +7,10 @@ import type { ManualPostType } from "@/lib/campaign-post-type/model";
 import { buildDailyMetricView, isCommissionImportDateCovered, type DailyMetricSource } from "@/lib/filter/view-model";
 import type { FilterParams, FilterSortKey, HistoryParams, HistorySortKey } from "@/lib/filter/server-pagination";
 import { campaignModeConfig, type CampaignMode } from "@/lib/filter/campaign-modes";
+import { readCampaignAnalyses } from "@/lib/filter/campaign-analysis-query";
+import type { CampaignAnalysisResult } from "@/lib/filter/campaign-analysis";
 
-export type FilterCampaignRow = { id: number; metaCampaignId: string; manualPostType: ManualPostType | null; name: string; wlName: string; startTime: string | null; budget: number; days: number; totalSpend: number; costWithFee: number; totalCommission: number | null; profit: number | null; profitPercent: number | null; hasPendingNote: boolean };
+export type FilterCampaignRow = { id: number; metaCampaignId: string; manualPostType: ManualPostType | null; name: string; wlName: string; startTime: string | null; budget: number; days: number; totalSpend: number; costWithFee: number; totalCommission: number | null; profit: number | null; profitPercent: number | null; hasPendingNote: boolean; analysis: CampaignAnalysisResult };
 export type PageInfo = { page: number; pageSize: 25 | 50 | 100; total: number; pageCount: number };
 export type UnresolvedBudgetCampaign = { id: number; name: string; metaCampaignId: string; wlName: string; status: string | null };
 export type DuplicateCampaignName = { name: string; campaigns: (UnresolvedBudgetCampaign & { startDate: string | null })[] };
@@ -105,8 +107,9 @@ export async function getCampaignWorkspaceData(shopeeAccountId: number, mode: Ca
   `);
   const metaIds = new Map(nameCandidates.map(campaign => [campaign.id, campaign.metaCampaignId]));
   const overrides = await readPostTypeOverrides(shopeeAccountId, rows.flatMap(row => metaIds.get(row.id) ? [metaIds.get(row.id)!] : []));
+  const analyses = await readCampaignAnalyses(prisma, shopeeAccountId, mode, rows.map(row => row.id), new Date().toISOString());
   return { shopeeAccount: { id: shopeeAccount.id, name: shopeeAccount.name }, metaAccounts: shopeeAccount.metaAccounts, unresolvedBudgets: unresolvedBudgetCampaigns.length, unresolvedBudgetCampaigns, duplicateCampaignNames, pagination, campaigns: rows.map((row) => ({
-    metaCampaignId: metaIds.get(row.id)!, manualPostType: overrides[metaIds.get(row.id)!] ?? null,
+    metaCampaignId: metaIds.get(row.id)!, manualPostType: overrides[metaIds.get(row.id)!] ?? null, analysis: analyses.get(row.id)!,
     id: row.id, name: row.name, wlName: row.wlName, startTime: row.startTime ? dateString(row.startTime) : null, budget: Number(row.budget), days: Number(row.days), totalSpend: Number(row.totalSpend),
     costWithFee: Number(row.costWithFee), totalCommission: numberValue(row.totalCommission), profit: numberValue(row.profit), profitPercent: numberValue(row.profitPercent), hasPendingNote: Boolean(row.hasPendingNote),
   })) };
