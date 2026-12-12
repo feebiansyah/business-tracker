@@ -2,9 +2,9 @@
 
 import { useRef, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { shopeeOverviewTabs, type ShopeeOverviewTab } from "@/lib/dashboard/shopee-overview-params";
+import { shopeeOverviewReportTabs as shopeeOverviewTabs, type ShopeeOverviewReportTab as ShopeeOverviewTab } from "@/lib/dashboard/shopee-overview-params";
 
-const labels = { meta: "Meta", clickadu: "Clickadu", adsterra: "Adsterra" };
+const labels = { total: "Total", meta: "Meta", clickadu: "Clickadu", adsterra: "Adsterra" };
 
 export function ShopeeOverviewTabs({ accountId, activeTab, hrefs, panels }: {
   accountId: number;
@@ -23,7 +23,7 @@ export function ShopeeOverviewTabs({ accountId, activeTab, hrefs, panels }: {
     let target: ShopeeOverviewTab;
     if (event.key === "ArrowRight") target = shopeeOverviewTabs[(index + 1) % shopeeOverviewTabs.length];
     else if (event.key === "ArrowLeft") target = shopeeOverviewTabs[(index + shopeeOverviewTabs.length - 1) % shopeeOverviewTabs.length];
-    else if (event.key === "Home") target = "meta";
+    else if (event.key === "Home") target = "total";
     else if (event.key === "End") target = "adsterra";
     else return;
     event.preventDefault();

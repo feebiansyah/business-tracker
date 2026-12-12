@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/shopee/status-badge";
 import { ShopeeOverviewSync } from "@/components/dashboard/shopee-overview-sync";
 import { ShopeeOverviewTabs } from "@/components/dashboard/shopee-overview-tabs";
+import { ShopeeTotalOverview } from "@/components/dashboard/shopee-total-overview";
+import { getShopeeTotalOverview } from "@/lib/dashboard/total-overview-query";
 import { ShopeePerformanceCard } from "@/components/dashboard/shopee-performance-card";
 import { Button } from "@/components/ui/button";
 import { getShopeeDashboardData } from "@/lib/dashboard/queries";
@@ -17,7 +19,7 @@ import { getShopeeClickaduOverview } from "@/lib/dashboard/clickadu-overview";
 import { clickaduOverviewParamsToSearch, parseClickaduOverviewParams } from "@/lib/dashboard/clickadu-overview-params";
 import { TrafficBalances } from "@/components/traffic-balances/traffic-balances";
 import { getMetaConfig } from "@/lib/meta/config";
-import { parseShopeeOverviewTab, shopeeOverviewTabs, withShopeeOverviewTab } from "@/lib/dashboard/shopee-overview-params";
+import { parseShopeeOverviewTab, shopeeOverviewReportTabs, withShopeeOverviewTab } from "@/lib/dashboard/shopee-overview-params";
 import { getMetaSyncProgress } from "@/lib/filter/meta-sync-state";
 import { getWlCampaignReminders } from "@/lib/shopee/wl-campaign-reminders";
 
@@ -59,8 +61,9 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
   const adsterraOverview = await getShopeeAdsterraOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, parseAdsterraOverviewParams(rawSearchParams));
   const clickaduOverview = await getShopeeClickaduOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, parseClickaduOverviewParams(rawSearchParams));
   const overviewTab = parseShopeeOverviewTab(rawSearchParams.overviewTab);
+  const totalOverview = overviewTab === "total" ? await getShopeeTotalOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to) : null;
   const preservedSearch = withShopeeOverviewTab(clickaduOverviewParamsToSearch(dashboard.state, clickaduOverview.state, adsterraOverviewParamsToSearch(dashboard.state, adsterraOverview.state).toString()).toString(), overviewTab).toString();
-  const tabHrefs = Object.fromEntries(shopeeOverviewTabs.map((tab) => [tab, `?${withShopeeOverviewTab(preservedSearch, tab)}`])) as Record<typeof overviewTab, string>;
+  const tabHrefs = Object.fromEntries(shopeeOverviewReportTabs.map((tab) => [tab, `?${withShopeeOverviewTab(preservedSearch, tab)}`])) as Record<typeof overviewTab, string>;
   const resetSearch = new URLSearchParams(preservedSearch);
   resetSearch.delete("from"); resetSearch.delete("to");
   resetSearch.set(`page_${account.id}`, "1"); resetSearch.set("clickaduPage", "1"); resetSearch.set("adsterraPage", "1");
@@ -143,6 +146,7 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
           <Link href={`/shopee/${account.id}?${resetSearch}`} className="inline-flex h-10 items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Reset</Link>
         </form>
         <ShopeeOverviewTabs accountId={account.id} activeTab={overviewTab} hrefs={tabHrefs} panels={{
+          total: <ShopeeTotalOverview key={`total-${account.id}-${dashboard.state.from}-${dashboard.state.to}`} accountId={account.id} initialDays={totalOverview?.days ?? []} />,
           meta: <ShopeePerformanceCard account={performance} dashboardState={dashboard.state} preservedSearch={preservedSearch} wlSpendAccountId={account.id} />,
           clickadu: <ShopeeClickaduOverview overview={clickaduOverview} dashboardState={dashboard.state} preservedSearch={preservedSearch} />,
           adsterra: <ShopeeAdsterraOverview overview={adsterraOverview} dashboardState={dashboard.state} preservedSearch={preservedSearch} />,
