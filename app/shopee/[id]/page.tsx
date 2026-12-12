@@ -61,7 +61,7 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
   const adsterraOverview = await getShopeeAdsterraOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, parseAdsterraOverviewParams(rawSearchParams));
   const clickaduOverview = await getShopeeClickaduOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, parseClickaduOverviewParams(rawSearchParams));
   const overviewTab = parseShopeeOverviewTab(rawSearchParams.overviewTab);
-  const totalOverview = overviewTab === "total" ? await getShopeeTotalOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to) : null;
+  const totalOverview = overviewTab === "total" ? await getShopeeTotalOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, account.operationalAmount.toString()) : null;
   const preservedSearch = withShopeeOverviewTab(clickaduOverviewParamsToSearch(dashboard.state, clickaduOverview.state, adsterraOverviewParamsToSearch(dashboard.state, adsterraOverview.state).toString()).toString(), overviewTab).toString();
   const tabHrefs = Object.fromEntries(shopeeOverviewReportTabs.map((tab) => [tab, `?${withShopeeOverviewTab(preservedSearch, tab)}`])) as Record<typeof overviewTab, string>;
   const resetSearch = new URLSearchParams(preservedSearch);
@@ -146,7 +146,7 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
           <Link href={`/shopee/${account.id}?${resetSearch}`} className="inline-flex h-10 items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Reset</Link>
         </form>
         <ShopeeOverviewTabs accountId={account.id} activeTab={overviewTab} hrefs={tabHrefs} panels={{
-          total: <ShopeeTotalOverview key={`total-${account.id}-${dashboard.state.from}-${dashboard.state.to}`} accountId={account.id} initialDays={totalOverview?.days ?? []} />,
+          total: <ShopeeTotalOverview key={`total-${account.id}-${dashboard.state.from}-${dashboard.state.to}`} accountId={account.id} initialDays={totalOverview?.days ?? []} initialOperationalAmount={account.operationalAmount.toString()} />,
           meta: <ShopeePerformanceCard account={performance} dashboardState={dashboard.state} preservedSearch={preservedSearch} wlSpendAccountId={account.id} />,
           clickadu: <ShopeeClickaduOverview overview={clickaduOverview} dashboardState={dashboard.state} preservedSearch={preservedSearch} />,
           adsterra: <ShopeeAdsterraOverview overview={adsterraOverview} dashboardState={dashboard.state} preservedSearch={preservedSearch} />,

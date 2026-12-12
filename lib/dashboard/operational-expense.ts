@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "../generated/prisma/client.ts";
 
-type Database = Pick<Prisma.TransactionClient, "shopeeAccount" | "shopeeDailyOperationalExpense">;
+type Database = Pick<Prisma.TransactionClient, "shopeeAccount">;
 export class OperationalValidationError extends Error {}
 
 export function parseOperationalAmount(raw: unknown): string {
@@ -10,16 +10,14 @@ export function parseOperationalAmount(raw: unknown): string {
   if (value.length > 15) throw new OperationalValidationError("Operasional maksimal Rp999.999.999.999.999.");
   return value;
 }
-export async function saveOperationalExpense(db: Database, shopeeAccountId: number, date: string, raw: unknown): Promise<string> {
+export async function saveOperationalExpense(db: Database, shopeeAccountId: number, raw: unknown): Promise<string> {
   if (!Number.isSafeInteger(shopeeAccountId) || shopeeAccountId <= 0) throw new OperationalValidationError("Akun Shopee tidak valid.");
-  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "1000-01-01" || date > "9999-12-31") throw new OperationalValidationError("Tanggal tidak valid.");
-  const parsed = new Date(`${date}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) throw new OperationalValidationError("Tanggal tidak valid.");
   const amount = new Prisma.Decimal(parseOperationalAmount(raw));
-  if (!await db.shopeeAccount.findUnique({ where: { id: shopeeAccountId }, select: { id: true } })) throw new OperationalValidationError("Akun Shopee tidak ditemukan.");
-  const saved = await db.shopeeDailyOperationalExpense.upsert({
-    where: { shopeeAccountId_date: { shopeeAccountId, date: parsed } },
-    create: { shopeeAccountId, date: parsed, amount }, update: { amount }, select: { amount: true },
-  });
-  return saved.amount.toString();
+  try {
+    const saved = await db.shopeeAccount.update({ where: { id: shopeeAccountId }, data: { operationalAmount: amount }, select: { operationalAmount: true } });
+    return saved.operationalAmount.toString();
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2025") throw new OperationalValidationError("Akun Shopee tidak ditemukan.");
+    throw error;
+  }
 }

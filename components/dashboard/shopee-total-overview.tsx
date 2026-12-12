@@ -11,7 +11,7 @@ const money = (value: string | null) => value === null ? "—" : idr.format(Numb
 const percent = (value: string | null) => value === null ? "—" : `${new Decimal(value).toFixed(2)}%`;
 const tone = (value: string | null) => value === null || new Decimal(value).isZero() ? "text-slate-950" : new Decimal(value).isNegative() ? "text-red-600" : "text-emerald-600";
 
-function OperationalInput({ accountId, date, amount, onSaved }: { accountId: number; date: string; amount: string; onSaved: (amount: string) => void }) {
+function OperationalInput({ accountId, amount, onSaved }: { accountId: number; amount: string; onSaved: (amount: string) => void }) {
   const [input, setInput] = useState({ amount, draft: amount });
   if (input.amount !== amount) setInput({ amount, draft: input.draft === input.amount ? amount : input.draft });
   const [pending, setPending] = useState(false);
@@ -22,7 +22,7 @@ function OperationalInput({ accountId, date, amount, onSaved }: { accountId: num
     if (locked.current) return;
     locked.current = true; setPending(true); setFeedback(null);
     try {
-      const result = await saveOperationalExpenseAction(accountId, date, input.draft);
+      const result = await saveOperationalExpenseAction(accountId, input.draft);
       if (result.success) {
         setInput({ amount: result.amount, draft: result.amount }); onSaved(result.amount); setFeedback({ error: false, message: result.message });
       } else setFeedback({ error: true, message: result.message });
@@ -30,27 +30,27 @@ function OperationalInput({ accountId, date, amount, onSaved }: { accountId: num
       setFeedback({ error: true, message: "Penyimpanan belum dapat dipastikan. Muat ulang untuk memeriksa nilai sebelum mencoba kembali." });
     } finally { locked.current = false; setPending(false); }
   }
-  return <form onSubmit={save} className="w-48 max-w-full" aria-busy={pending}>
-    <div className="flex items-center gap-1">
-      <input aria-label={`Operasional ${date}`} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={15} value={input.draft} disabled={pending}
+  return <form onSubmit={save} className="mt-3 max-w-full" aria-busy={pending}>
+    <div className="flex flex-wrap items-center gap-2">
+      <label htmlFor={`operational-${accountId}`} className="text-sm text-slate-700">Operasional harian</label>
+      <input id={`operational-${accountId}`} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={15} value={input.draft} disabled={pending}
         onChange={(event) => { setInput({ amount, draft: event.target.value }); setFeedback(null); }}
         className="h-8 w-28 min-w-0 rounded-md border border-slate-300 bg-white px-2 text-right text-sm disabled:opacity-60" />
       <button type="submit" disabled={pending} className="h-8 rounded-md border border-slate-300 px-2 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50">{pending ? "Menyimpan…" : "Simpan"}</button>
+      <span className="text-xs text-slate-500">{money(amount)}</span>
     </div>
-    <p className="mt-1 text-xs text-slate-500">{money(amount)}</p>
     {feedback && <p role={feedback.error ? "alert" : "status"} className={`mt-1 whitespace-normal text-xs ${feedback.error ? "text-red-600" : "text-emerald-600"}`}>{feedback.message}</p>}
   </form>;
 }
 
-export function ShopeeTotalOverview({ accountId, initialDays }: { accountId: number; initialDays: TotalDay[] }) {
-  const [local, setLocal] = useState({ initialDays, amounts: {} as Record<string, string> });
+export function ShopeeTotalOverview({ accountId, initialDays, initialOperationalAmount }: { accountId: number; initialDays: TotalDay[]; initialOperationalAmount: string }) {
+  const [local, setLocal] = useState({ initialDays, initialOperationalAmount, amount: initialOperationalAmount });
   // A refreshed server snapshot is authoritative; keep local successful writes
   // only until that snapshot arrives, never over a newer server value.
-  if (local.initialDays !== initialDays) setLocal({ initialDays, amounts: {} });
-  const saved = local.initialDays === initialDays ? local.amounts : {};
-  const days = initialDays.map((day) => calculateTotalDay({ ...day, operational: saved[day.date] ?? day.operational }));
+  if (local.initialDays !== initialDays || local.initialOperationalAmount !== initialOperationalAmount) setLocal({ initialDays, initialOperationalAmount, amount: initialOperationalAmount });
+  const operationalAmount = local.initialDays === initialDays && local.initialOperationalAmount === initialOperationalAmount ? local.amount : initialOperationalAmount;
+  const days = initialDays.map((day) => calculateTotalDay({ ...day, operational: operationalAmount }));
   const summary = summarizeTotalDays(days);
-  const incompleteDays = days.filter((day) => day.incompleteSources.length > 0).length;
   const stats = [
     { label: "Total Spend", value: money(summary.spend) },
     { label: "Total Biaya Iklan", value: money(summary.cost) },
@@ -62,14 +62,13 @@ export function ShopeeTotalOverview({ accountId, initialDays }: { accountId: num
   return <article className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
     <header className="border-b border-slate-200 p-4 sm:p-6">
       <h2 className="text-xl font-semibold tracking-tight text-slate-950">Overview Total</h2>
-      <p className="mt-1 text-xs text-slate-500">Meta +5% · Traffic memakai biaya IDR existing ($1 = Rp19.000). Operasional dalam rupiah bulat.</p>
       <dl className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {stats.map((stat) => <div key={stat.label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
           <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{stat.label}</dt>
           <dd className={`mt-1 break-words text-base font-semibold ${stat.tone ?? "text-slate-950"}`}>{stat.value}</dd>
         </div>)}
       </dl>
-      {incompleteDays > 0 && <p role="status" className="mt-3 text-sm text-amber-800">Data belum lengkap pada {incompleteDays} tanggal. Angka tersedia tetap ditampilkan; Profit dan % Profit belum dapat dinyatakan final sampai spend/komisi seluruh sumber terkait tersedia.</p>}
+      <OperationalInput accountId={accountId} amount={operationalAmount} onSaved={(amount) => setLocal((current) => ({ ...current, amount }))} />
     </header>
     <div className="max-w-full overflow-x-auto overscroll-x-contain">
       <table className="w-full min-w-225 text-right text-sm">
@@ -80,12 +79,11 @@ export function ShopeeTotalOverview({ accountId, initialDays }: { accountId: num
           {days.map((day) => <tr key={day.date} className="odd:bg-white even:bg-slate-50/60">
             <td className="px-3 py-3 text-left text-slate-950">
               <span className="whitespace-nowrap font-medium">{dateFormatter.format(new Date(`${day.date}T00:00:00.000Z`))}</span>
-              {day.incompleteSources.length > 0 && <p className="mt-1 max-w-48 text-xs text-amber-800">Belum lengkap: {day.incompleteSources.join(", ")}</p>}
             </td>
             <td className="whitespace-nowrap px-3 py-3">{money(day.spend)}</td>
             <td className="whitespace-nowrap px-3 py-3">{money(day.cost)}</td>
             <td className="whitespace-nowrap px-3 py-3">{money(day.commission)}</td>
-            <td className="px-3 py-3"><OperationalInput accountId={accountId} date={day.date} amount={day.operational} onSaved={(amount) => setLocal((current) => ({ ...current, amounts: { ...current.amounts, [day.date]: amount } }))} /></td>
+            <td className="whitespace-nowrap px-3 py-3">{money(day.operational)}</td>
             <td className={`whitespace-nowrap px-3 py-3 ${tone(day.profit)}`}>{money(day.profit)}</td>
             <td className={`whitespace-nowrap px-3 py-3 ${tone(day.profit)}`}>{percent(day.profitPercent)}</td>
           </tr>)}
