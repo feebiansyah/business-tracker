@@ -5,6 +5,7 @@ import { ShopeeOverviewSync } from "@/components/dashboard/shopee-overview-sync"
 import { ShopeeOverviewTabs } from "@/components/dashboard/shopee-overview-tabs";
 import { ShopeeTotalOverview } from "@/components/dashboard/shopee-total-overview";
 import { getShopeeTotalOverview } from "@/lib/dashboard/total-overview-query";
+import { parseTotalOverviewParams, totalOverviewParamsToSearch } from "@/lib/dashboard/total-overview-params";
 import { ShopeePerformanceCard } from "@/components/dashboard/shopee-performance-card";
 import { Button } from "@/components/ui/button";
 import { getShopeeDashboardData } from "@/lib/dashboard/queries";
@@ -61,12 +62,14 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
   const adsterraOverview = await getShopeeAdsterraOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, parseAdsterraOverviewParams(rawSearchParams));
   const clickaduOverview = await getShopeeClickaduOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, parseClickaduOverviewParams(rawSearchParams));
   const overviewTab = parseShopeeOverviewTab(rawSearchParams.overviewTab);
+  const totalState = parseTotalOverviewParams(rawSearchParams);
   const totalOverview = overviewTab === "total" ? await getShopeeTotalOverview(prisma, shopeeAccountId, dashboard.state.from, dashboard.state.to, account.operationalAmount.toString()) : null;
-  const preservedSearch = withShopeeOverviewTab(clickaduOverviewParamsToSearch(dashboard.state, clickaduOverview.state, adsterraOverviewParamsToSearch(dashboard.state, adsterraOverview.state).toString()).toString(), overviewTab).toString();
+  const preservedSearch = withShopeeOverviewTab(totalOverviewParamsToSearch(totalState, clickaduOverviewParamsToSearch(dashboard.state, clickaduOverview.state, adsterraOverviewParamsToSearch(dashboard.state, adsterraOverview.state).toString()).toString()).toString(), overviewTab).toString();
   const tabHrefs = Object.fromEntries(shopeeOverviewReportTabs.map((tab) => [tab, `?${withShopeeOverviewTab(preservedSearch, tab)}`])) as Record<typeof overviewTab, string>;
   const resetSearch = new URLSearchParams(preservedSearch);
   resetSearch.delete("from"); resetSearch.delete("to");
   resetSearch.set(`page_${account.id}`, "1"); resetSearch.set("clickaduPage", "1"); resetSearch.set("adsterraPage", "1");
+  resetSearch.set("totalPage", "1");
   let metaConfigured = false;
   try { getMetaConfig(); metaConfigured = true; } catch { metaConfigured = false; }
   const connected = new Set(account.trafficCredentials.map((credential) => credential.provider));
@@ -131,6 +134,10 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
       <div className="space-y-4">
         <form method="get" className="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex sm:flex-wrap sm:items-end">
           <input type="hidden" name="overviewTab" value={overviewTab} />
+          <input type="hidden" name="totalSort" value={totalState.sort} />
+          <input type="hidden" name="totalDir" value={totalState.dir} />
+          <input type="hidden" name="totalPageSize" value={totalState.pageSize} />
+          <input type="hidden" name="totalPage" value="1" />
           <label className="grid gap-1 text-xs font-medium text-slate-600">Tanggal Mulai<input type="date" name="from" defaultValue={dashboard.state.from} className="h-10 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm font-normal" /></label>
           <label className="grid gap-1 text-xs font-medium text-slate-600">Tanggal Akhir<input type="date" name="to" defaultValue={dashboard.state.to} className="h-10 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm font-normal" /></label>
           <input type="hidden" name={`sort_${account.id}`} value={performance.state.sort} />
@@ -146,7 +153,7 @@ export default async function ShopeeAccountDetailPage({ params, searchParams }: 
           <Link href={`/shopee/${account.id}?${resetSearch}`} className="inline-flex h-10 items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Reset</Link>
         </form>
         <ShopeeOverviewTabs accountId={account.id} activeTab={overviewTab} hrefs={tabHrefs} panels={{
-          total: <ShopeeTotalOverview key={`total-${account.id}-${dashboard.state.from}-${dashboard.state.to}`} accountId={account.id} initialDays={totalOverview?.days ?? []} initialOperationalAmount={account.operationalAmount.toString()} />,
+          total: <ShopeeTotalOverview key={`total-${account.id}-${dashboard.state.from}-${dashboard.state.to}`} accountId={account.id} initialDays={totalOverview?.days ?? []} initialOperationalAmount={account.operationalAmount.toString()} state={totalState} preservedSearch={preservedSearch} />,
           meta: <ShopeePerformanceCard account={performance} dashboardState={dashboard.state} preservedSearch={preservedSearch} wlSpendAccountId={account.id} />,
           clickadu: <ShopeeClickaduOverview overview={clickaduOverview} dashboardState={dashboard.state} preservedSearch={preservedSearch} />,
           adsterra: <ShopeeAdsterraOverview overview={adsterraOverview} dashboardState={dashboard.state} preservedSearch={preservedSearch} />,

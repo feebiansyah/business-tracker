@@ -2,8 +2,16 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import Decimal from "decimal.js";
+import Link from "next/link";
+import { DashboardPageSizeSelect } from "./dashboard-page-size-select.tsx";
 import { saveOperationalExpenseAction } from "@/app/shopee/[id]/operational-actions";
 import { calculateTotalDay, summarizeTotalDays, type TotalDay } from "@/lib/dashboard/total-overview";
+import { getTotalOverviewPage, parseTotalOverviewParams, totalOverviewParamsToSearch, withTotalOverviewChange, type TotalOverviewParams, type TotalOverviewSortKey } from "@/lib/dashboard/total-overview-params";
+
+const columns: { key: TotalOverviewSortKey; label: string }[] = [
+  { key: "date", label: "Tanggal" }, { key: "spend", label: "Spend" }, { key: "cost", label: "Total Biaya Iklan" },
+  { key: "operational", label: "Operasional" }, { key: "commission", label: "Komisi" }, { key: "profit", label: "Profit" }, { key: "profitPercent", label: "% Profit" },
+];
 
 const idr = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
@@ -43,7 +51,7 @@ function OperationalInput({ accountId, amount, onSaved }: { accountId: number; a
   </form>;
 }
 
-export function ShopeeTotalOverview({ accountId, initialDays, initialOperationalAmount }: { accountId: number; initialDays: TotalDay[]; initialOperationalAmount: string }) {
+export function ShopeeTotalOverview({ accountId, initialDays, initialOperationalAmount, state = parseTotalOverviewParams({}), preservedSearch = "" }: { accountId: number; initialDays: TotalDay[]; initialOperationalAmount: string; state?: TotalOverviewParams; preservedSearch?: string }) {
   const [local, setLocal] = useState({ initialDays, initialOperationalAmount, amount: initialOperationalAmount });
   // A refreshed server snapshot is authoritative; keep local successful writes
   // only until that snapshot arrives, never over a newer server value.
@@ -51,6 +59,8 @@ export function ShopeeTotalOverview({ accountId, initialDays, initialOperational
   const operationalAmount = local.initialDays === initialDays && local.initialOperationalAmount === initialOperationalAmount ? local.amount : initialOperationalAmount;
   const days = initialDays.map((day) => calculateTotalDay({ ...day, operational: operationalAmount }));
   const summary = summarizeTotalDays(days);
+  const page = getTotalOverviewPage(days, state);
+  const href = (change: Partial<TotalOverviewParams>) => `?${totalOverviewParamsToSearch(withTotalOverviewChange(page.state, change), preservedSearch)}`;
   const stats = [
     { label: "Total Spend", value: money(summary.spend) },
     { label: "Total Biaya Iklan", value: money(summary.cost) },
@@ -73,17 +83,22 @@ export function ShopeeTotalOverview({ accountId, initialDays, initialOperational
     <div className="max-w-full overflow-x-auto overscroll-x-contain">
       <table className="w-full min-w-225 text-right text-sm">
         <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-          {["Tanggal", "Spend", "Total Biaya Iklan", "Komisi", "Operasional", "Profit", "% Profit"].map((label) => <th key={label} className={`whitespace-nowrap px-3 py-3 font-medium ${label === "Tanggal" ? "text-left" : ""}`}>{label}</th>)}
+          {columns.map((column) => {
+            const active = page.state.sort === column.key, dir = active && page.state.dir === "asc" ? "desc" : "asc";
+            return <th key={column.key} aria-sort={active ? page.state.dir === "asc" ? "ascending" : "descending" : "none"} className={`whitespace-nowrap px-3 py-3 font-medium ${column.key === "date" ? "text-left" : ""}`}>
+              <Link href={href({ sort: column.key, dir })} className="inline-flex items-center gap-1 whitespace-nowrap">{column.label}<span aria-hidden="true">{active ? page.state.dir === "asc" ? "↑" : "↓" : "↕"}</span></Link>
+            </th>;
+          })}
         </tr></thead>
         <tbody className="divide-y divide-slate-200">
-          {days.map((day) => <tr key={day.date} className="odd:bg-white even:bg-slate-50/60">
+          {page.days.map((day) => <tr key={day.date} className="odd:bg-white even:bg-slate-50/60">
             <td className="px-3 py-3 text-left text-slate-950">
               <span className="whitespace-nowrap font-medium">{dateFormatter.format(new Date(`${day.date}T00:00:00.000Z`))}</span>
             </td>
             <td className="whitespace-nowrap px-3 py-3">{money(day.spend)}</td>
             <td className="whitespace-nowrap px-3 py-3">{money(day.cost)}</td>
-            <td className="whitespace-nowrap px-3 py-3">{money(day.commission)}</td>
             <td className="whitespace-nowrap px-3 py-3">{money(day.operational)}</td>
+            <td className="whitespace-nowrap px-3 py-3">{money(day.commission)}</td>
             <td className={`whitespace-nowrap px-3 py-3 ${tone(day.profit)}`}>{money(day.profit)}</td>
             <td className={`whitespace-nowrap px-3 py-3 ${tone(day.profit)}`}>{percent(day.profitPercent)}</td>
           </tr>)}
@@ -91,5 +106,13 @@ export function ShopeeTotalOverview({ accountId, initialDays, initialOperational
         </tbody>
       </table>
     </div>
+    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-3 py-3 text-sm text-slate-600 sm:px-4">
+      <span>{page.pagination.from}–{page.pagination.to} dari {page.pagination.total} tanggal · Halaman {page.pagination.page} dari {page.pagination.pageCount}</span>
+      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <label className="flex items-center gap-2">Baris <DashboardPageSizeSelect value={page.pagination.pageSize} hrefs={Object.fromEntries([25, 50, 100].map((size) => [size, href({ pageSize: size as 25 | 50 | 100 })]))} /></label>
+        <Link aria-disabled={page.pagination.page <= 1} href={page.pagination.page <= 1 ? "#" : href({ page: page.pagination.page - 1 })} className={`rounded-md border border-slate-300 px-3 py-1 ${page.pagination.page <= 1 ? "pointer-events-none opacity-40" : ""}`}>Sebelumnya</Link>
+        <Link aria-disabled={page.pagination.page >= page.pagination.pageCount} href={page.pagination.page >= page.pagination.pageCount ? "#" : href({ page: page.pagination.page + 1 })} className={`rounded-md border border-slate-300 px-3 py-1 ${page.pagination.page >= page.pagination.pageCount ? "pointer-events-none opacity-40" : ""}`}>Berikutnya</Link>
+      </div>
+    </footer>
   </article>;
 }
