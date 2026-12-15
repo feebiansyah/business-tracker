@@ -1,5 +1,5 @@
 import { parse } from "csv-parse/sync";
-import { MAX_CSV_BYTES, MAX_CLICK_CSV_ROWS } from "../shopee-import/constants.ts";
+import { MAX_CLICK_CSV_BYTES, MAX_CLICK_CSV_ROWS } from "../shopee-import/constants.ts";
 import { parseShopeeDate } from "../shopee-import/date.ts";
 import { ShopeeImportError } from "../shopee-import/errors.ts";
 import type { ParsedClickCsv } from "./types.ts";
@@ -21,7 +21,7 @@ function validHeaders(value: Candidate) {
 }
 
 export function parseShopeeClickCsv(bytes: Uint8Array): ParsedClickCsv {
-  if (bytes.byteLength > MAX_CSV_BYTES) throw new ShopeeImportError("CSV_TOO_LARGE", "Ukuran CSV melebihi batas 10 MiB.");
+  if (bytes.byteLength > MAX_CLICK_CSV_BYTES) throw new ShopeeImportError("CSV_TOO_LARGE", "Ukuran CSV melebihi batas 20 MiB.");
   if (bytes.includes(0)) throw new ShopeeImportError("CSV_NUL_BYTE", "CSV tidak boleh mengandung byte NUL.");
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
