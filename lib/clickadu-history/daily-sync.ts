@@ -52,6 +52,7 @@ export async function syncClickaduDailyMetrics(input: { shopeeAccountId: number;
   const configs = await deps.loadConfigs(input.shopeeAccountId);
   let dateCount = 0;
   let earliestStart: string | null = null;
+  const unavailableCampaigns: Array<{ campaignId: string; date: string; reason: string }> = [];
   for (const config of configs) {
     const start = getClickaduSyncStart({ checkpoint: config.historySyncedThrough, latestMetricDate: config.latestMetricDate, today: input.today });
     if (earliestStart === null || start < earliestStart) earliestStart = start;
@@ -65,9 +66,19 @@ export async function syncClickaduDailyMetrics(input: { shopeeAccountId: number;
         dateCount += 1;
       } catch (error) {
         const reason = error instanceof ClickaduApiError || error instanceof ClickaduDailySyncError ? error.message : "Pengambilan atau penyimpanan data harian gagal.";
+        if (error instanceof ClickaduApiError || error instanceof ClickaduDailySyncError) {
+          unavailableCampaigns.push({ campaignId: config.campaignId, date, reason });
+          break;
+        }
         throw new ClickaduDailySyncError(`Sync berhenti pada campaign ${config.campaignId}, tanggal ${date}. ${dateCount} entri harian tersimpan; belum seluruhnya berhasil. ${reason}`);
       }
     }
+  }
+  if (unavailableCampaigns.length > 0) {
+    const details = unavailableCampaigns
+      .map((failure) => `Campaign ${failure.campaignId}, tanggal ${failure.date}: ${failure.reason}`)
+      .join(" ");
+    throw new ClickaduDailySyncError(`Sync parsial. ${dateCount} entri harian tersimpan; ${unavailableCampaigns.length} campaign gagal atau dilewati. ${details}`);
   }
   return { configCount: configs.length, dateCount, from: earliestStart, through: configs.length > 0 ? input.today : null };
 }
