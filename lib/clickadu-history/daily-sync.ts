@@ -74,13 +74,13 @@ export async function syncClickaduDailyMetrics(input: { shopeeAccountId: number;
       }
     }
   }
-  if (unavailableCampaigns.length > 0) {
-    const details = unavailableCampaigns
-      .map((failure) => `Campaign ${failure.campaignId}, tanggal ${failure.date}: ${failure.reason}`)
-      .join(" ");
-    throw new ClickaduDailySyncError(`Sync parsial. ${dateCount} entri harian tersimpan; ${unavailableCampaigns.length} campaign gagal atau dilewati. ${details}`);
-  }
-  return { configCount: configs.length, dateCount, from: earliestStart, through: configs.length > 0 ? input.today : null };
+  return {
+    configCount: configs.length,
+    dateCount,
+    from: earliestStart,
+    through: configs.length > 0 ? input.today : null,
+    skippedCampaigns: unavailableCampaigns,
+  };
 }
 
 function shiftDate(value: string, days: number) { const date = new Date(`${value}T00:00:00.000Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); }

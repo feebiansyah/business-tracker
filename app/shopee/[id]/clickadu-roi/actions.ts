@@ -42,7 +42,11 @@ export async function syncClickaduDailyAction(shopeeAccountId: number) {
     );
     revalidatePath(`/shopee/${shopeeAccountId}/clickadu-roi`);
     const coverage = result.from && result.through ? ` (${result.from}–${result.through})` : "";
-    return { success: true as const, message: `${result.configCount} campaign, ${result.dateCount} tanggal berhasil disinkronkan${coverage}.` };
+    const syncedCampaignCount = result.configCount - result.skippedCampaigns.length;
+    const skipped = result.skippedCampaigns.length > 0
+      ? ` ${result.skippedCampaigns.length} campaign lama tanpa laporan dilewati.`
+      : "";
+    return { success: true as const, message: `${syncedCampaignCount} campaign, ${result.dateCount} tanggal berhasil disinkronkan${coverage}.${skipped}` };
   } catch (error) {
     const message = error instanceof ClickaduDailySyncError || error instanceof ClickaduApiError
       ? error.message
