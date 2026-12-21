@@ -43,10 +43,8 @@ function dailyCte(shopeeAccountId: number, from: string, to: string) {
       SELECT id FROM ClickaduCampaignConfig WHERE shopeeAccountId = ${shopeeAccountId}
     ), daily_base AS (
       SELECT metric.date,
-        CASE WHEN COUNT(metric.spendUsd) = (SELECT COUNT(*) FROM scoped_configs)
-          THEN SUM(metric.spendUsd) ELSE NULL END AS spendUsd,
-        CASE WHEN COUNT(metric.commissionIdr) = (SELECT COUNT(*) FROM scoped_configs)
-          THEN SUM(metric.commissionIdr) ELSE NULL END AS commissionIdr
+        SUM(metric.spendUsd) AS spendUsd,
+        SUM(metric.commissionIdr) AS commissionIdr
       FROM ClickaduCampaignDailyMetric metric
       INNER JOIN scoped_configs config ON config.id = metric.clickaduCampaignConfigId
       WHERE (${from} = '' OR metric.date >= ${from})
@@ -79,8 +77,8 @@ export async function getShopeeClickaduOverview(
     clickaduPage: String(requestedState.page), clickaduPageSize: String(requestedState.pageSize),
   });
   const cte = dailyCte(shopeeAccountId, range.from, range.to);
-  // NULL or a missing campaign/day stays unknown in daily rows. Summary totals
-  // add only values that are actually stored; missing values are never coerced to zero.
+  // OLD and NEW campaign metrics are summed when present. A value stays NULL only
+  // when no scoped campaign has that metric on the date; missing is never coerced to zero.
   const summaries = await db.$queryRaw<SummaryRow[]>(Prisma.sql`${cte}
     SELECT COUNT(*) AS total,
       COUNT(*) - COUNT(profitIdr) AS incompleteDays,
