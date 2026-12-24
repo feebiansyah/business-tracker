@@ -12,7 +12,7 @@ export function metaId(value: unknown) {
   if (typeof value !== "string" || !/^[1-9]\d{0,63}$/.test(value)) throw new Error("Identitas Meta tidak valid.");
   return value;
 }
-export const accountId = (value: string) => metaId(value.replace(/^act_/, "").replace(/^0+(?=\d)/, ""));
+export const accountId = (value: string) => metaId(value.trim().replace(/^act_/, "").replace(/^0+(?=\d)/, ""));
 export function statusValue(value: unknown) { return typeof value === "string" && /^[A-Z_]{1,50}$/.test(value) ? value : null; }
 export function nameValue(value: unknown, fallback: string) { return typeof value === "string" && value.trim() ? value.slice(0,1024) : fallback; }
 export function readInsight(row: MetaCampaignInsight, date: string) {
@@ -26,3 +26,9 @@ export function readInsight(row: MetaCampaignInsight, date: string) {
   return { metaCampaignId: row.campaign_id, campaignName: nameValue(row.campaign_name,row.campaign_id), spend: spend.toString(), clicks };
 }
 export function cpc(spend: string, clicks: bigint | string | null) { return clicks === null || BigInt(clicks) === BigInt(0) ? null : new Prisma.Decimal(spend).div(String(clicks)).toString(); }
+
+// Never expose provider payloads, database queries, credentials or exception messages.
+export function prefilterFailureCode(error: unknown): string {
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
+  return typeof code === "string" && /^P[0-9]{4}$/.test(code) ? code : "UNCLASSIFIED";
+}

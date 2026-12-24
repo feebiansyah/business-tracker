@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { businessDate, slotValue } from "./model";
+import { businessDate, slotValue, prefilterFailureCode } from "./model";
 import type { PrefilterBatch, PrefilterSlot } from "./types";
 
 type SchedulerDb = { shopeeAccount: { findMany(args: object): Promise<{ id: number; name: string }[]> } };
@@ -49,8 +49,8 @@ export async function runScheduledPrefilter({
         if (value.progress.status !== "RUNNING") { finish(value.progress.status, value.progress.message); break; }
         // RUNNING may return shouldContinue=false on a unit deadline. Resume the
         // same persisted cursor/run, never create a replacement or retry a write.
-      } catch {
-        finish("FAILED", "Unit snapshot gagal. Periksa progres dan snapshot yang tersedia."); break;
+      } catch (error) {
+        finish("FAILED", `Unit snapshot gagal (${prefilterFailureCode(error)}). Periksa progres dan snapshot yang tersedia.`); break;
       }
     }
     if (stopped) break;
