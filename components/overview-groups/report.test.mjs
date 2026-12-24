@@ -20,15 +20,15 @@ test("group report labels each origin, keeps unknown values and exposes no combi
     metaAccounts:[{id,name:"WL "+id,status:"ACTIVE",accountId:"act"+id,businessManager:null}],
     clickaduCampaignConfigs:[{campaignId:"same",label:null,lastBlacklistReplacedAt:null}],adsterraCampaignConfigs:[]}));
   const performance={id:7,name:"Gabungan",wlCount:2,summary:{budget:null,costWithFee:null,commission:null,profit:null,profitPercent:null},days:[{date:"2026-11-13",budget:100,costWithFee:105,commission:300,profit:195,profitPercent:185.71}],state:{sort:"date",dir:"desc",page:1,pageSize:25},pagination:{total:1,page:1,pageCount:1,pageSize:25}};
-  const html=renderToStaticMarkup(React.createElement(OverviewGroupReport,{group:{id:7,name:"Gabungan",members:accounts.map(a=>({shopeeAccountId:a.id,shopeeAccount:a}))},report:{performance,state:{from:"",to:"",accounts:{7:performance.state}},incompleteDays:1,partialSpendByDate:{"2026-11-13":["Akun 2"]}},reminders:{pendingNotes:2,wls:[{id:1,shopeeAccountId:1,name:"WL 1",status:"ACTIVE",message:"Belum terverifikasi melalui Sync Meta"}]}}));
+  const html=renderToStaticMarkup(React.createElement(OverviewGroupReport,{group:{id:7,name:"Gabungan",members:accounts.map(a=>({shopeeAccountId:a.id,shopeeAccount:a}))},report:{performance,state:{from:"",to:"",accounts:{7:performance.state}},incompleteDays:1},reminders:{pendingNotes:2,wls:[{id:1,shopeeAccountId:1,name:"WL 1",status:"ACTIVE",message:"Belum terverifikasi melalui Sync Meta"}]}}));
   assert.match(html,/Akun 1/);assert.match(html,/Akun 2/);
   assert.match(html,/Campaign ID juga dikonfigurasi/);
-  assert.match(html,/1 tanggal belum lengkap/);
+  assert.match(html,/data tersedia dari seluruh anggota/);
+  assert.doesNotMatch(html,/tanggal belum lengkap/);
   assert.match(html,/Belum terverifikasi/);
   assert.doesNotMatch(html,/>Sync Meta<|Import Shopee|Tambah WL|Hapus akun/);
   assert.match(html,/href="\/shopee\/1"/);
-  assert.match(html,/Data sebagian/);
-  assert.match(html,/Tanpa data Spend: Akun 2/);
+  assert.doesNotMatch(html,/Data sebagian|Tanpa data Spend/);
   assert.doesNotMatch(html,/<button[^>]*>13 Nov 2026<\/button>/);
 });
 
