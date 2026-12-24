@@ -12,7 +12,7 @@ import type { PrefilterBatch, PrefilterData, PrefilterProgress, PrefilterSlot } 
 
 type Db = Pick<PrismaClient, "shopeeAccount" | "campaign" | "metaPrefilterRun" | "metaPrefilterRow" | "metaPrefilterNote" | "$transaction" | "$queryRaw">;
 type Tx = Pick<Prisma.TransactionClient, "shopeeAccount" | "campaign" | "metaPrefilterRun" | "metaPrefilterRow" | "metaPrefilterNote" | "$queryRaw">;
-type Scope = { id: number; name: string; accountId: string }[];
+type Scope = { id: number; name: string; accountId: string; invalidAccountId?: true }[];
 type Cursor = { index: number; phase: "CAMPAIGNS" | "INSIGHTS" | "SKIP" | "PRUNE" | "PUBLISH"; after?: string; seen?: string[]; skipReason?: string };
 type Client = Pick<MetaGraphClient, "getSyncPage" | "restoreSyncUsagePercent" | "getSyncUsagePercent">;
 type Deps = { db: Db; clientFactory: () => Client; now: () => Date };
@@ -38,8 +38,15 @@ async function accountScope(db: Tx, id: number) {
   if (!account) throw new SafeError("Akun Shopee tidak ditemukan.");
   return account;
 }
-function validScope(wls: Scope): Scope { return wls.map(w => ({ id: w.id, name: w.name.slice(0,191), accountId: accountId(w.accountId) })).sort((a,b)=>a.id-b.id); }
-function sameScope(a: Scope,b: Scope) { return a.length === b.length && a.every((w,i)=>w.id === b[i].id && w.accountId === b[i].accountId); }
+// Keep invalid IDs in the fenced scope so they are visible as PARTIAL, not silently omitted.
+function validScope(wls: Scope): Scope {
+  return wls.map((w): Scope[number] => {
+    const base = { id: w.id, name: w.name.slice(0,191) };
+    try { return { ...base, accountId: accountId(w.accountId) }; }
+    catch { return { ...base, accountId: w.accountId, invalidAccountId: true }; }
+  }).sort((a,b)=>a.id-b.id);
+}
+function sameScope(a: Scope,b: Scope) { return a.length === b.length && a.every((w,i)=>w.id === b[i].id && w.accountId === b[i].accountId && w.invalidAccountId === b[i].invalidAccountId); }
 
 async function firstDayIds(db: Tx, ids: string[], date: string): Promise<Set<string>> {
   if (!ids.length) return new Set();
@@ -112,7 +119,7 @@ export async function runPrefilterBatch(input: { shopeeAccountId: number; slot: 
     } else {
       if (businessDate(input.receivedAt) !== today) throw new SafeError("Tanggal berganti. Klik snapshot lagi untuk hari ini.");
       try {
-        run = await db.$transaction(async tx => {
+        run = await retryMetaSyncTransaction(() => db.$transaction(async tx => {
           await lockShopeeAccounts(tx,[id]);
           if (input.skipCompleted) {
             const complete = await tx.metaPrefilterRun.findFirst({ where: { shopeeAccountId: id, businessDate: dateValue(today), slot, status: "COMPLETE" }, orderBy: { revision: "desc" } });
@@ -121,7 +128,7 @@ export async function runPrefilterBatch(input: { shopeeAccountId: number; slot: 
           const latest = await tx.metaPrefilterRun.findFirst({ where: { shopeeAccountId: id, businessDate: dateValue(today), slot }, orderBy: { revision: "desc" }, select: { revision: true } });
           liveScope = validScope((await accountScope(tx,id)).metaAccounts);
           return tx.metaPrefilterRun.create({ data: { shopeeAccountId: id, activeShopeeAccountId: id, businessDate: dateValue(today), slot, revision: (latest?.revision ?? 0)+1, requestedAt: input.receivedAt, scope: liveScope, cursor: initialCursor, skipped: [] } });
-        },{ maxWait: 5_000, timeout: 10_000, ...(input.skipCompleted ? { isolationLevel: "Serializable" as const } : {}) });
+        },{ maxWait: 5_000, timeout: 10_000, ...(input.skipCompleted ? { isolationLevel: "Serializable" as const } : {}) }));
       } catch (e) {
         if ((e as { code?: string }).code !== "P2002") throw e;
         run = await db.metaPrefilterRun.findUnique({ where: { activeShopeeAccountId: id } });
@@ -182,6 +189,8 @@ export async function runPrefilterBatch(input: { shopeeAccountId: number; slot: 
       return result();
     } else if (!wl) {
       await transaction(tx=>save(tx,{ ...cursor,phase: "PRUNE" }));
+    } else if (wl.invalidAccountId) {
+      await transaction(tx=>save(tx,{ index: cursor.index,phase: "SKIP",skipReason: `${wl.name}: Account ID tidak valid` }));
     } else {
       client = clientFactory(); client.restoreSyncUsagePercent(lease.usagePercent);
       const options = { deadline: Math.min(input.startedAt+META_SYNC_HTTP_MS,deadline-15_000), signal: controller.signal, after: cursor.after };

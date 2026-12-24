@@ -8,6 +8,7 @@ import type { PostTypeResult } from "@/lib/campaign-post-type/model";
 import { readPrefilterData, runPrefilterBatch } from "@/lib/meta-prefilter/service";
 import type { PrefilterBatch, PrefilterData, PrefilterSlot } from "@/lib/meta-prefilter/types";
 import { savePrefilterNote, type NoteInput } from "@/lib/meta-prefilter/notes";
+import { prefilterFailureCode } from "@/lib/meta-prefilter/model";
 import { isManualAwalClosed, manualAwalClosedMessage } from "@/lib/meta-prefilter/manual-window";
 
 export async function savePrefilterPostTypeAction(input: PrefilterPostTypeInput): Promise<PostTypeResult> {
@@ -32,7 +33,7 @@ export async function snapshotPrefilterAction(shopeeAccountId: number, slot: Pre
   try {
     const batch = await runPrefilterBatch({ shopeeAccountId,slot,runId,owner: randomUUID(),receivedAt,startedAt });
     return { success: true, batch };
-  } catch { return { success: false, message: "Snapshot belum dapat diproses. Baca ulang untuk memeriksa data yang tersedia; coba lanjutkan melalui slot yang sama." }; }
+  } catch (error) { return { success: false, message: `Snapshot belum dapat diproses (${prefilterFailureCode(error)}). Baca ulang untuk memeriksa data yang tersedia; coba lanjutkan melalui slot yang sama.` }; }
 }
 
 export async function readPrefilterAction(shopeeAccountId: number): Promise<{ success: true; data: PrefilterData } | { success: false; message: string }> {
