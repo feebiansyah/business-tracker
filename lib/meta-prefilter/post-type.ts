@@ -13,10 +13,11 @@ export async function savePrefilterPostType(value: PrefilterPostTypeInput, db: P
   if (date !== businessDate(now)) throw new Error("Tanggal WIB berganti. Muat ulang PraFilter.");
   return db.$transaction(async tx => {
     await lockShopeeAccounts(tx,[input.shopeeAccountId]);
-    const runs = await Promise.all((["AWAL", "AKHIR"] as const).map(slot => tx.metaPrefilterRun.findFirst({
-      where: { shopeeAccountId: input.shopeeAccountId, businessDate: dateValue(date), slot, status: "COMPLETE" },
-      orderBy: { revision: "desc" }, select: { id: true },
-    })));
+    const runs = await Promise.all((["AWAL", "AKHIR"] as const).map(async slot => {
+      const where = { shopeeAccountId: input.shopeeAccountId, businessDate: dateValue(date), slot, finishedAt: { not: null } };
+      return await tx.metaPrefilterRun.findFirst({ where: { ...where, status: "COMPLETE" }, orderBy: { revision: "desc" }, select: { id: true } })
+        ?? await tx.metaPrefilterRun.findFirst({ where: { ...where, status: "PARTIAL" }, orderBy: { revision: "desc" }, select: { id: true } });
+    }));
     const row = await tx.metaPrefilterRow.findFirst({
       where: { runId: { in: runs.flatMap(run => run ? [run.id] : []) }, metaCampaignId: input.metaCampaignId, spend: { gt: 0 } }, select: { id: true, metaAccountId: true },
     });

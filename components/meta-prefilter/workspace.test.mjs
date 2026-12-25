@@ -176,21 +176,25 @@ test("partial notice retains skipped WL names after rereading the previous snaps
   assert.match(html,/WL Dua: tidak dapat dibaca/);assert.match(html,/Data belum lengkap/);assert.doesNotMatch(html,/Snapshot COMPLETE sebelumnya tetap ditampilkan/);assert.equal(h.readCalls(),1);h.unmount();
 });
 
-test("fallback PARTIAL is visibly incomplete and partial-only Note/type/checklist cannot write",async()=>{
-  let writes=0;
+test("fallback PARTIAL stays visibly incomplete and readable campaigns can edit Note/type/checklist",async()=>{
+  const notes=[],types=[];
   const row={metaCampaignId:"123",campaignName:"Campaign",metaAccountId:1,wlName:"WL",spend:"100",withFee:"105",clicks:"1",cpc:"100"};
   const snapshot={status:"PARTIAL",runId:"partial",requestedAt:"2026-11-07T03:00:00Z",finishedAt:"2026-11-07T03:01:00Z",skipped:["WL Dua: tidak dapat dibaca"],rows:[row]};
   const data={...initial,postTypes:{"123":"VIDEO"},snapshots:{AWAL:snapshot,AKHIR:null}};
-  const h=harness(async()=>{},data,async()=>{writes++;},{typeSave:async()=>{writes++;}});
+  const h=harness(async()=>{},data,async input=>{notes.push(input);return{success:true,note:input};},{typeSave:async input=>{types.push(input);return{success:true,manualType:input.manualType};}});
   const html=renderToStaticMarkup(h.render());
   assert.match(html,/Data belum lengkap/);assert.match(html,/WL Dua: tidak dapat dibaca/);
-  assert.doesNotMatch(html,/aria-label="Jenis Campaign"/);assert.match(html,/>VIDEO</);
+  assert.match(html,/aria-label="Jenis Campaign"/);
   const note=h.inputs(h.render()).find(n=>n.props["aria-label"]==="Note Campaign");
-  const checkbox=h.inputs(h.render()).find(n=>n.props.type==="checkbox");
-  assert.equal(note.props.disabled,true);assert.equal(checkbox.props.disabled,true);
+  assert.equal(note.props.disabled,false);
   await note.props.onBlur({currentTarget:{value:"Catatan"}});
+  const checkbox=h.inputs(h.render()).find(n=>n.props.type==="checkbox");
+  assert.equal(checkbox.props.disabled,false);
   await checkbox.props.onChange({target:{checked:true}});
-  assert.equal(writes,0);h.unmount();
+  function selector(tree){if(tree?.type===postTypeSelect.PostTypeSelect)return tree;for(const child of React.Children.toArray(tree?.props?.children)){const found=selector(child);if(found)return found;}}
+  await selector(h.render()).props.saveAction({shopeeAccountId:7,metaCampaignId:"123",manualType:"VIDEO"});
+  assert.equal(notes.length,2);assert.equal(notes[0].note,"Catatan");assert.equal(notes[1].completed,true);assert.equal(types.length,1);
+  h.unmount();
 });
 
 test("missing slot coverage shows dashes rather than zero-based changes; COMPLETE membership keeps editor valid",()=>{

@@ -28,8 +28,8 @@ export function PrefilterWorkspace({ initial, serverNow }: { initial: PrefilterD
   const postTypeVersion = useRef(0);
   const postTypeWrites = useRef(new Map<string, { version: number; manualType: ManualPostType | null }>());
   const inFlight = useRef(false), epoch = useRef(0);
-  // Editors retain the server's COMPLETE-only membership rule.
-  const editableIds = new Set(slots.flatMap(slot=>data.snapshots[slot]?.status === "COMPLETE" ? data.snapshots[slot]!.rows.map(row=>row.metaCampaignId) : []));
+  // Editors accept rows in the published snapshot selected by the server.
+  const editableIds = new Set(slots.flatMap(slot=>data.snapshots[slot]?.rows.map(row=>row.metaCampaignId) ?? []));
   const hasPartial = slots.some(slot=>data.snapshots[slot]?.status === "PARTIAL");
   useEffect(()=>{
     // Anchor the UI cutoff to server time, not the operator's clock/timezone.
@@ -74,7 +74,7 @@ export function PrefilterWorkspace({ initial, serverNow }: { initial: PrefilterD
     } finally { if (ticket === epoch.current) noteSaves.current.delete(metaCampaignId); }
   }
   async function savePostType(input: PostTypeInput) {
-    if (!editableIds.has(input.metaCampaignId)) return { success: false as const, message: "Jenis hanya dapat diubah untuk campaign pada snapshot COMPLETE." };
+    if (!editableIds.has(input.metaCampaignId)) return { success: false as const, message: "Jenis hanya dapat diubah untuk campaign pada snapshot yang tersedia." };
     const ticket = epoch.current;
     const result = await savePrefilterPostTypeAction({ ...input, businessDate: data.businessDate });
     if (result.success && ticket === epoch.current) {
@@ -159,7 +159,7 @@ export function PrefilterWorkspace({ initial, serverNow }: { initial: PrefilterD
         {slot === "AWAL" && awalClosed && <p className="text-xs text-slate-600">{manualAwalClosedMessage}</p>}
       </section>;
     })}</div>
-    {hasPartial && <p className="text-xs text-slate-600">Data PARTIAL hanya untuk dibaca. Note, Jenis, dan Selesai dapat diubah jika campaign tersedia pada snapshot COMPLETE.</p>}
+    {hasPartial && <p className="text-xs text-slate-600">Data PARTIAL belum lengkap. Note, Jenis, dan Selesai dapat diubah untuk campaign yang berhasil terbaca.</p>}
     <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
       <label className="grid min-w-0 gap-1 text-xs sm:flex-1">Cari campaign<input value={query} onChange={event=>setQuery(event.target.value)} disabled={!!busy} className="h-9 min-w-0 rounded-md border border-slate-300 px-3 text-sm"/></label>
       <label className="grid min-w-0 gap-1 text-xs">WL<select value={wl} onChange={event=>setWl(event.target.value)} disabled={!!busy} className="h-9 min-w-0 max-w-full rounded-md border border-slate-300 px-2 text-sm"><option value="">Semua WL</option>{wlOptions.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
