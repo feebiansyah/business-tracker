@@ -55,5 +55,11 @@ export async function runScheduledPrefilter({
     }
     if (stopped) break;
   }
-  return { slot, businessDate: date, success: !stopped && results.length === accounts.length && results.every(r => r.status === "COMPLETE"), accounts: results };
+  const allAccountsProcessed = !stopped && results.length === accounts.length;
+  const success = allAccountsProcessed && results.every(r => r.status === "COMPLETE");
+  // A published PARTIAL snapshot is an expected terminal data outcome, not a
+  // crashed scheduler. Preserve success=false for incomplete data, while still
+  // signaling actual processing failures (including abandoned queues) to Railway.
+  const processCompleted = allAccountsProcessed && results.every(r => r.status === "COMPLETE" || r.status === "PARTIAL");
+  return { slot, businessDate: date, success, processCompleted, accounts: results };
 }

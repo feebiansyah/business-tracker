@@ -7,7 +7,7 @@ async function main() {
   const slot = slotValue(process.argv[2]);
   const result = await runScheduledPrefilter({ db: prisma, runBatch: runPrefilterBatch, slot, log: value => console.log(JSON.stringify(value)) });
   console.log(JSON.stringify(result));
-  if (!result.success) process.exitCode = 1;
+  if (!result.processCompleted) process.exitCode = 1;
 }
 
 main().catch(() => {
