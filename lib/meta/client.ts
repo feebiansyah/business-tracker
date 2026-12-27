@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import { getMetaConfig, type MetaConfig } from "@/lib/meta/config";
-import { accountDailySpendRequest, adSetsRequest, campaignInsightsRequest, campaignsRequest } from "@/lib/meta/campaign-requests";
+import { accountDailySpendRequest, adSetsRequest, adsRequest, adSetInsightsRequest, campaignInsightsRequest, campaignsRequest } from "@/lib/meta/campaign-requests";
 import type { MetaAccountDailySpend, MetaAdAccount, MetaAdSet, MetaBusiness, MetaCampaign, MetaCampaignInsight, MetaInsightRange } from "@/lib/meta/types";
 
 type MetaPage<T> = {
@@ -11,7 +11,7 @@ type MetaPage<T> = {
   error?: { message?: string; code?: number };
 };
 
-export type MetaSyncReadKind = "campaigns" | "adSets" | "spend" | "insights";
+export type MetaSyncReadKind = "campaigns" | "adSets" | "ads" | "adSetInsights" | "spend" | "insights";
 export type MetaSyncReadOptions = { deadline: number; signal?: AbortSignal; after?: string };
 export class MetaSyncPauseError extends Error {
   constructor(readonly reason: "DEADLINE" | "REQUEST_TIMEOUT" | "ABORTED" | "RETRY_AFTER", readonly rateLimited = false) {
@@ -120,8 +120,8 @@ export class MetaGraphClient {
   }
 
   async getSyncPage<T>(kind: MetaSyncReadKind, accountId: string, range: MetaInsightRange | undefined, options: MetaSyncReadOptions): Promise<{ data: T[]; after?: string }> {
-    if ((kind === "spend" || kind === "insights") && !range) throw new MetaApiError("Rentang Sync Meta tidak valid.");
-    const request: { path: string; fields: string[]; params?: Record<string,string> } = kind === "campaigns" ? campaignsRequest(accountId) : kind === "adSets" ? adSetsRequest(accountId) : kind === "spend" ? accountDailySpendRequest(accountId,range!) : campaignInsightsRequest(accountId,range!);
+    if ((kind === "spend" || kind === "insights" || kind === "adSetInsights") && !range) throw new MetaApiError("Rentang Sync Meta tidak valid.");
+    const request: { path: string; fields: string[]; params?: Record<string,string> } = kind === "campaigns" ? campaignsRequest(accountId) : kind === "adSets" ? adSetsRequest(accountId) : kind === "ads" ? adsRequest(accountId) : kind === "adSetInsights" ? adSetInsightsRequest(accountId,range!) : kind === "spend" ? accountDailySpendRequest(accountId,range!) : campaignInsightsRequest(accountId,range!);
     const url = new URL(`${this.baseUrl}${request.path}`);
     url.searchParams.set("fields",request.fields.join(",")); url.searchParams.set("limit","100");
     for (const [key,value] of Object.entries(request.params ?? {})) url.searchParams.set(key,value);
@@ -161,7 +161,9 @@ export class MetaGraphClient {
           throw error;
         } finally { clearTimeout(requestTimer); }
         if (response.ok && !payload.error) return payload;
-        const errorCode = Number(payload.error?.code);
+        // Some throttled responses omit Meta's numeric code; preserve resumable rate-limit handling.
+        const payloadCode = Number(payload.error?.code);
+        const errorCode = response.status === 429 && !Number.isFinite(payloadCode) ? 4 : payloadCode;
         if (attempt < MAX_RETRIES && TEMPORARY_ERROR_CODES.has(errorCode)) {
           const rawRetryAfter = response.headers.get("retry-after");
           const delaySeconds = Number(rawRetryAfter);

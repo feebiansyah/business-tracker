@@ -4,6 +4,8 @@ import { isHistorySyncCampaign, resolveEffectiveDailyBudget } from "./rules";
 import type { MetaCampaign, MetaAdSet } from "@/lib/meta/types";
 import type { CampaignMetadataInput } from "./persistence";
 import type { MetaSyncPhase } from "./meta-sync-state";
+import type { AdSetHistoryPlan } from "./adset-sync";
+import type { MetaAd } from "@/lib/meta/types";
 
 export const syncDate = (value: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(value);
 export function inactiveThroughDate(today: string) {
@@ -17,8 +19,12 @@ export type SyncCursor = {
   coverage?: SyncCoverage; rangeIndex?: number; spendCheckpoint?: string | null;
   knownCampaigns?: SyncCampaignCoverage[]; persisted?: SyncCampaignCoverage[];
   metadataDate?: string; budgetSnapshotEligible?: boolean;
+  hierarchy?: { step: "ADSETS" | "PERSIST_ADSETS" | "ADS" | "PERSIST_ADS" | "PLAN"; adSets?: MetaAdSet[]; ads?: MetaAd[]; offset?: number };
+  adSetHistory?: AdSetHistoryPlan;
+  adSetFinalizing?: boolean;
+  adSetCoverageOffset?: number;
 };
-export type MetaSyncWorkUnit = { kind: "STATUS" | "METADATA" | "DONE" | "ADVANCE" } | { kind: "ACCOUNT_SPEND" | "CAMPAIGN_INSIGHTS"; range: { since: string; until: string }; campaignIds?: number[] };
+export type MetaSyncWorkUnit = { kind: "STATUS" | "METADATA" | "HIERARCHY" | "DONE" | "ADVANCE" } | { kind: "ACCOUNT_SPEND" | "CAMPAIGN_INSIGHTS"; range: { since: string; until: string }; campaignIds?: number[] } | { kind: "ADSET_INSIGHTS"; range: { since: string; until: string }; adSetIds: number[] };
 
 export function campaignSyncMetadata(campaign: MetaCampaign, adSets: MetaAdSet[], metaAccountId: number): CampaignMetadataInput {
   const budget = resolveEffectiveDailyBudget(campaign, adSets);
@@ -41,10 +47,14 @@ export function buildMetaSyncCoverage(input: { inactive: boolean; spendCheckpoin
 }
 
 export function planNextMetaSyncUnit(progress: { phase: string; cursor: SyncCursor }): MetaSyncWorkUnit {
+  if (progress.phase === "ADSET_INSIGHTS") {
+    const range = progress.cursor.adSetHistory?.ranges[progress.cursor.rangeIndex ?? 0];
+    return range ? { kind: "ADSET_INSIGHTS", range: { since: range.since, until: range.until }, adSetIds: range.adSetIds } : { kind: "ADVANCE" };
+  }
   if (progress.phase === "ACCOUNT_SPEND" || progress.phase === "CAMPAIGN_INSIGHTS") {
     const range = (progress.phase === "ACCOUNT_SPEND" ? progress.cursor.coverage?.spend : progress.cursor.coverage?.insights)?.[progress.cursor.rangeIndex ?? 0];
     const campaignIds = progress.phase === "CAMPAIGN_INSIGHTS" ? progress.cursor.coverage?.insights[progress.cursor.rangeIndex ?? 0]?.campaignIds : undefined;
     return range ? { kind: progress.phase, range: { since: range.since, until: range.until }, ...(campaignIds ? { campaignIds } : {}) } : { kind: "ADVANCE" };
   }
-  return { kind: progress.phase as Extract<MetaSyncPhase, "STATUS" | "METADATA" | "DONE"> };
+  return { kind: progress.phase as Extract<MetaSyncPhase, "STATUS" | "METADATA" | "HIERARCHY" | "DONE"> };
 }

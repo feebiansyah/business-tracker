@@ -11,7 +11,22 @@ export function campaignsRequest(accountId: string) {
 export function adSetsRequest(accountId: string) {
   return {
     path: `/${normalizeMetaAccountPath(accountId)}/adsets`,
-    fields: ["id", "campaign_id", "status", "effective_status", "daily_budget", "lifetime_budget"],
+    fields: ["id", "campaign_id", "name", "status", "effective_status", "daily_budget", "lifetime_budget", "start_time", "end_time", "created_time", "updated_time"],
+  };
+}
+
+export function adsRequest(accountId: string) {
+  return {
+    path: `/${normalizeMetaAccountPath(accountId)}/ads`,
+    fields: ["id", "campaign_id", "adset_id", "name", "status", "effective_status", "created_time", "updated_time"],
+  };
+}
+
+export function adSetInsightsRequest(accountId: string, range: MetaInsightRange) {
+  return {
+    path: `/${normalizeMetaAccountPath(accountId)}/insights`,
+    fields: ["campaign_id", "adset_id", "spend", "inline_link_clicks", "cost_per_inline_link_click", "date_start", "date_stop"],
+    params: { level: "adset", time_increment: "1", time_range: JSON.stringify(range) },
   };
 }
 

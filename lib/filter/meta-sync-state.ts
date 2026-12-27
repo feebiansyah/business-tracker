@@ -5,7 +5,7 @@ import { lockShopeeAccounts } from "@/lib/shopee/account-lock";
 
 export type MetaSyncRunStatus = "RUNNING" | "PAUSED_RATE_LIMIT" | "PARTIAL" | "COMPLETE" | "FAILED";
 export type MetaSyncWlStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "SKIPPED" | "FAILED";
-export type MetaSyncPhase = "STATUS" | "METADATA" | "ACCOUNT_SPEND" | "CAMPAIGN_INSIGHTS" | "DONE";
+export type MetaSyncPhase = "STATUS" | "METADATA" | "ACCOUNT_SPEND" | "CAMPAIGN_INSIGHTS" | "HIERARCHY" | "ADSET_INSIGHTS" | "DONE";
 export type SyncStateDb = Pick<PrismaClient, "metaSyncRun" | "metaSyncWlProgress" | "shopeeAccount" | "$transaction">;
 export const META_SYNC_LEASE_MS = 120_000;
 export const META_SYNC_UNIT_MS = 45_000;

@@ -9,7 +9,7 @@ import type { MetaSyncProgress } from "@/lib/filter/meta-sync-state";
 const shopeeOverviewTabs = ["meta"] as const;
 type ShopeeOverviewTab = typeof shopeeOverviewTabs[number];
 const labels = { meta: "Meta" };
-const phaseLabels = { STATUS: "Status WL", METADATA: "Campaign dan budget", ACCOUNT_SPEND: "Spend WL", CAMPAIGN_INSIGHTS: "Histori campaign", DONE: "Selesai" };
+const phaseLabels = { STATUS: "Status WL", METADATA: "Campaign dan budget", ACCOUNT_SPEND: "Spend WL", CAMPAIGN_INSIGHTS: "Histori campaign", HIERARCHY: "Ad Set dan Ads", ADSET_INSIGHTS: "Histori Ad Set", DONE: "Selesai" };
 
 export function ShopeeOverviewSync({ accountId, disabledReasons, initialMetaProgress }: {
   accountId: number;

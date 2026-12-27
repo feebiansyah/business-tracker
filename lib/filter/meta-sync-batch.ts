@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { MetaApiError, MetaGraphClient, MetaSyncPauseError } from "@/lib/meta/client";
-import type { MetaCampaign, MetaAdSet, MetaCampaignInsight, MetaAccountDailySpend } from "@/lib/meta/types";
+import type { MetaCampaign, MetaAdSet, MetaAd, MetaAdSetInsight, MetaCampaignInsight, MetaAccountDailySpend } from "@/lib/meta/types";
 import type { FilterSyncSummary } from "./sync";
 import { claimMetaSyncLease, completeMetaSyncRunIfTerminal, getMetaSyncProgress, META_SYNC_HTTP_MS, META_SYNC_UNIT_MS, releaseMetaSyncLease, startOrResumeMetaSyncRun, type MetaSyncProgress } from "./meta-sync-state";
 import { buildMetaSyncCoverage, campaignSyncMetadata, planNextMetaSyncUnit, syncDate, type SyncCampaignCoverage, type SyncCursor } from "./meta-sync-work";
@@ -10,6 +10,7 @@ import { persistInsightChunk, retryMetaSyncTransaction, upsertCampaignMetadata }
 import { resolveEffectiveDailyBudget } from "./rules";
 import { upsertCampaignDailyBudgetSnapshot } from "@/lib/dashboard/budget-snapshots";
 import { persistMetaAccountDailySpend } from "@/lib/dashboard/account-spend";
+import { persistAdMetadata, persistAdSetMetadata, persistAdSetInsightPage, planAdSetHistory, readAdParents, readAdSetScope } from "./adset-sync";
 
 export type MetaSyncBatchResult = { progress: MetaSyncProgress; shouldContinue: boolean; blocked: boolean; paused: boolean };
 const isRateLimit = (error: unknown) => error instanceof MetaApiError && [4,17,32,613].includes(error.code ?? -1) || error instanceof MetaSyncPauseError && error.rateLimited;
@@ -54,12 +55,20 @@ export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(
     client.restoreSyncUsagePercent(lease.usagePercent);
     const cursor = current.cursor as unknown as SyncCursor;
     const unit = planNextMetaSyncUnit({ phase: current.phase, cursor });
-    const save = async (tx: Prisma.TransactionClient, phase: string, next: SyncCursor, status = "RUNNING") => {
-      await tx.metaSyncWlProgress.update({ where: { id: current.id }, data: { phase, cursor: next as unknown as Prisma.InputJsonValue, status, error: null } });
-      await tx.metaSyncRun.update({ where: { id: run.id }, data: { status: "RUNNING", summary: summary as unknown as Prisma.InputJsonValue, usagePercent: client!.getSyncUsagePercent(), error: null } });
+    const save = async (tx: Prisma.TransactionClient, phase: string, next: SyncCursor, status = "RUNNING", error: string | null = null) => {
+      await tx.metaSyncWlProgress.update({ where: { id: current.id }, data: { phase, cursor: next as unknown as Prisma.InputJsonValue, status, error } });
+      await tx.metaSyncRun.update({ where: { id: run.id }, data: { status: "RUNNING", summary: summary as unknown as Prisma.InputJsonValue, usagePercent: client!.getSyncUsagePercent(), error } });
       await completeMetaSyncRunIfTerminal(tx,run.id,new Date());
     };
     const finish = async (tx: Prisma.TransactionClient) => {
+      const missing = cursor.adSetHistory?.missingStartAdSetIds ?? cursor.adSetHistory?.adSets.filter(s => !s.startDate && !s.historySyncedThrough).map(s => s.id) ?? [];
+      if (missing.length) {
+        const error = `${missing.length} Ad Set tidak memiliki tanggal awal histori (start_time/created_time). Histori belum lengkap; metadata perlu dilengkapi lalu Sync ulang.`;
+        summary.wlFailed++;
+        summary.failedWlNames.push(`${current.name} (${missing.length} Ad Set tanpa tanggal awal histori)`);
+        await save(tx,"DONE",{},"FAILED",error);
+        return;
+      }
       if (cursor.inactive) { summary.wlSkipped++; summary.skippedWlNames.push(`${current.name} (INACTIVE)`); }
       else summary.wlSucceeded++;
       await save(tx,"DONE",{},cursor.inactive ? "SKIPPED" : "SUCCEEDED");
@@ -118,7 +127,10 @@ export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(
         const byId = new Map((cursor.knownCampaigns ?? []).map(c => [c.metaCampaignId,c]));
         for (const c of cursor.persisted ?? []) byId.set(c.metaCampaignId,c);
         const coverage = buildMetaSyncCoverage({ inactive: !!cursor.inactive, spendCheckpoint: cursor.spendCheckpoint ?? null, campaigns: [...byId.values()] },run.targetDate.toISOString().slice(0,10));
-        await transaction(tx => { summary.missingStartDates += coverage.missingStartDates; return save(tx,"ACCOUNT_SPEND",{ inactive: cursor.inactive, spendCheckpoint: cursor.spendCheckpoint, coverage, rangeIndex: 0 }); });
+        // Reuse the complete metadata snapshot, not another account-wide Ad Set request.
+        // Old durable cursors may contain budget-only Ad Sets without names; reread those once.
+        const reusable = cursor.adSets !== undefined && cursor.adSets.every(s => typeof s.name === "string");
+        await transaction(tx => { summary.missingStartDates += coverage.missingStartDates; return save(tx,"ACCOUNT_SPEND",{ inactive: cursor.inactive, spendCheckpoint: cursor.spendCheckpoint, coverage, rangeIndex: 0, hierarchy: reusable ? { step: "PERSIST_ADSETS", adSets: cursor.adSets, offset: 0 } : { step: "ADSETS" } }); });
       }
     } else if (unit.kind === "ACCOUNT_SPEND") {
       const page = await client.getSyncPage<MetaAccountDailySpend>("spend",current.accountId,unit.range,{ ...options, after: cursor.after });
@@ -148,8 +160,75 @@ export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(
         if (!page.after) next.rangeIndex = (cursor.rangeIndex ?? 0)+1;
         await save(tx,"CAMPAIGN_INSIGHTS",next);
       });
+    } else if (unit.kind === "HIERARCHY") {
+      const hierarchy = cursor.hierarchy ?? { step: "ADSETS" as const };
+      if (hierarchy.step === "ADSETS") {
+        const page = await client.getSyncPage<MetaAdSet>("adSets",current.accountId,undefined,{ ...options, after: cursor.after });
+        const next = nextPage(page.after);
+        next.hierarchy = { step: "PERSIST_ADSETS", adSets: page.data, offset: 0 };
+        await transaction(tx => save(tx,"HIERARCHY",next));
+      } else if (hierarchy.step === "PERSIST_ADSETS") {
+        const offset = hierarchy.offset ?? 0, rows = (hierarchy.adSets ?? []).slice(offset,offset+50);
+        await transaction(async tx => {
+          const parents = await tx.campaign.findMany({ where: { metaAccountId: wl.id }, select: { id: true, metaCampaignId: true } });
+          await persistAdSetMetadata(tx,rows,new Map(parents.map(c => [c.metaCampaignId,c.id])),new Date());
+          const next: SyncCursor = { ...cursor, hierarchy: { ...hierarchy, offset: offset+rows.length } };
+          if (offset+rows.length >= (hierarchy.adSets?.length ?? 0)) {
+            next.hierarchy = { step: cursor.after ? "ADSETS" : "ADS" };
+            if (!cursor.after) { delete next.after; next.seen = []; }
+          }
+          await save(tx,"HIERARCHY",next);
+        });
+      } else if (hierarchy.step === "ADS") {
+        const page = await client.getSyncPage<MetaAd>("ads",current.accountId,undefined,{ ...options, after: cursor.after });
+        const next = nextPage(page.after);
+        next.hierarchy = { step: "PERSIST_ADS", ads: page.data, offset: 0 };
+        await transaction(tx => save(tx,"HIERARCHY",next));
+      } else if (hierarchy.step === "PERSIST_ADS") {
+        const offset = hierarchy.offset ?? 0, rows = (hierarchy.ads ?? []).slice(offset,offset+50);
+        await transaction(async tx => {
+          const parents = await readAdParents(tx,wl.id,rows);
+          await persistAdMetadata(tx,rows,parents,new Date());
+          const next: SyncCursor = { ...cursor, hierarchy: { ...hierarchy, offset: offset+rows.length } };
+          if (offset+rows.length >= (hierarchy.ads?.length ?? 0)) {
+            next.hierarchy = { step: cursor.after ? "ADS" : "PLAN" };
+            if (!cursor.after) { delete next.after; next.seen = []; }
+          }
+          await save(tx,"HIERARCHY",next);
+        });
+      } else {
+        await transaction(async tx => {
+          const scope = await readAdSetScope(tx,wl.id);
+          const adSetHistory = planAdSetHistory(scope,run.targetDate.toISOString().slice(0,10),!!cursor.inactive);
+          await save(tx,"ADSET_INSIGHTS",{ inactive: cursor.inactive, adSetHistory, rangeIndex: 0 });
+        });
+      }
+    } else if (unit.kind === "ADSET_INSIGHTS") {
+      const range = { ...unit.range, adSetIds: unit.adSetIds }, scope = cursor.adSetHistory!.adSets;
+      if (cursor.adSetFinalizing) {
+        // All provider pages have committed. Publish coverage/checkpoints in bounded DB-only units.
+        const offset = cursor.adSetCoverageOffset ?? 0, ids = range.adSetIds.slice(offset,offset+50);
+        await transaction(async tx => {
+          await persistAdSetInsightPage(tx,scope,{ ...range, adSetIds: ids },[],true,new Date());
+          const next: SyncCursor = { ...cursor, adSetCoverageOffset: offset+ids.length };
+          if (offset+ids.length >= range.adSetIds.length) {
+            next.rangeIndex = (cursor.rangeIndex ?? 0)+1;
+            delete next.adSetFinalizing; delete next.adSetCoverageOffset;
+          }
+          await save(tx,"ADSET_INSIGHTS",next);
+        });
+      } else {
+        const page = await client.getSyncPage<MetaAdSetInsight>("adSetInsights",current.accountId,unit.range,{ ...options, after: cursor.after });
+        const next = nextPage(page.after);
+        await transaction(async tx => {
+          await persistAdSetInsightPage(tx,scope,range,page.data,false,new Date());
+          if (!page.after) { next.adSetFinalizing = true; next.adSetCoverageOffset = 0; }
+          await save(tx,"ADSET_INSIGHTS",next);
+        });
+      }
     } else if (unit.kind === "ADVANCE") {
       if (current.phase === "ACCOUNT_SPEND") await transaction(tx => save(tx,"CAMPAIGN_INSIGHTS",{ ...cursor, rangeIndex: 0 }));
+      else if (current.phase === "CAMPAIGN_INSIGHTS") await transaction(tx => save(tx,"HIERARCHY",{ inactive: cursor.inactive, hierarchy: cursor.hierarchy ?? { step: "ADSETS" } }));
       else {
         if (current.position < summary.wlTotal-1) await client.waitBetweenAccounts();
         await transaction(finish);

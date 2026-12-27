@@ -20,10 +20,33 @@ export type MetaCampaign = {
 export type MetaAdSet = {
   id: string;
   campaign_id: string;
+  name: string;
   status?: string;
   effective_status?: string;
   daily_budget?: string;
   lifetime_budget?: string;
+  start_time?: string;
+  end_time?: string;
+  created_time?: string;
+  updated_time?: string;
+};
+
+export type MetaAd = {
+  id: string;
+  campaign_id: string;
+  adset_id: string;
+  name: string;
+  status?: string;
+  effective_status?: string;
+  created_time?: string;
+  updated_time?: string;
+};
+
+export type MetaAdSetInsight = Omit<MetaCampaignInsight, "campaign_name" | "spend" | "inline_link_clicks" | "cost_per_inline_link_click"> & {
+  adset_id: string;
+  spend?: string | null;
+  inline_link_clicks?: string | null;
+  cost_per_inline_link_click?: string | null;
 };
 
 export type MetaInsightRange = { since: string; until: string };

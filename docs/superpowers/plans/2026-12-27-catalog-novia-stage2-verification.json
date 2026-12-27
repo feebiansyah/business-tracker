@@ -1,0 +1,480 @@
+{
+  "baselineCommit": "9756b7cb666d288983bec3a387a5d194f2118d70",
+  "databaseAccess": "mock only; no migration applied",
+  "relatedTests": {
+    "tests": 107,
+    "pass": 107,
+    "fail": 0
+  },
+  "safeSuite": {
+    "testFiles": 186,
+    "tests": 887,
+    "pass": 826,
+    "fail": 61,
+    "excluded": "all *.integration.test.mjs files"
+  },
+  "baselineRerun": {
+    "testFiles": 36,
+    "tests": 169,
+    "pass": 108,
+    "fail": 61
+  },
+  "comparison": {
+    "identical": true,
+    "fields": [
+      "file",
+      "line",
+      "name",
+      "errorCode",
+      "operator"
+    ],
+    "sha256": "3ec9d1051d5e292c40920736698d920a7dce9fb28e868ffe62af7c7bba53af85"
+  },
+  "schema": {
+    "existingModelsPreserved": 31,
+    "newTables": [
+      "AdSet",
+      "Ad",
+      "AdSetDailyMetric",
+      "AdSetInsightCoverage"
+    ],
+    "newForeignKeys": 4,
+    "existingTableDDL": 0,
+    "dataStatements": 0,
+    "regeneratedMigrationMatches": true
+  },
+  "checks": {
+    "prismaValidate": "pass",
+    "typescript": "pass",
+    "diffWhitespace": "pass"
+  },
+  "failures": [
+    {
+      "file": "components/adsterra-roi/adsterra-workspace-tabs.test.mjs",
+      "line": 27,
+      "name": "tab client owns presentation state only and does not import business modules",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/campaign-status-ui.test.mjs",
+      "line": 18,
+      "name": "Power action opens an AlertDialog and PATCH remains behind explicit confirmation",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/campaign-status-ui.test.mjs",
+      "line": 29,
+      "name": "confirmation keeps synchronous locking, loading, cancellation, and verified status updates",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/campaign-status-ui.test.mjs",
+      "line": 7,
+      "name": "Adsterra campaign list exposes the correct action for every API status",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/custom-bid-ui.test.mjs",
+      "line": 109,
+      "name": "create rollout is server-only and existing authentication/scope remains mandatory",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/custom-bid-ui.test.mjs",
+      "line": 7,
+      "name": "placement table renders ID/GLOBAL prices without rounding and preserves pagination",
+      "errorCode": "ERR_SYSTEM_ERROR",
+      "operator": null
+    },
+    {
+      "file": "components/adsterra-roi/custom-bid-ui.test.mjs",
+      "line": 75,
+      "name": "Custom Bid mutation actions authenticate and scope to the stored campaign",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/custom-bid-ui.test.mjs",
+      "line": 90,
+      "name": "existing editor fields support localhost create and keep edit/delete controls",
+      "errorCode": "ERR_SYSTEM_ERROR",
+      "operator": null
+    },
+    {
+      "file": "components/adsterra-roi/placement-ctr.test.mjs",
+      "line": 20,
+      "name": "placement table shows aggregate CTR between ROI and Status and keeps horizontal scrolling",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/adsterra-roi/placement-ctr.test.mjs",
+      "line": 41,
+      "name": "Adsterra placement CPM appears immediately after Custom Bid without altering decisions",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/clickadu-roi/clickadu-workspace-tabs.test.mjs",
+      "line": 8,
+      "name": "Clickadu workspace defaults to Campaign and mirrors the Adsterra tab styling",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "components/traffic-balances/balance-view.test.mjs",
+      "line": 25,
+      "name": "compact Overview and Dashboard preserve balance values and flag stale balances",
+      "errorCode": "ERR_SYSTEM_ERROR",
+      "operator": null
+    },
+    {
+      "file": "components/traffic-balances/balance-view.test.mjs",
+      "line": 51,
+      "name": "compact error/loading states do not invent balances or successful timestamps",
+      "errorCode": "ERR_SYSTEM_ERROR",
+      "operator": null
+    },
+    {
+      "file": "lib/adsterra-roi/analysis.test.mjs",
+      "line": 74,
+      "name": "Adsterra analysis and blacklist target: ROI 20 and CTR 5 is blacklisted",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/adsterra-roi/analysis.test.mjs",
+      "line": 74,
+      "name": "Adsterra analysis and blacklist target: zero impressions cannot be safe",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/adsterra-roi/analysis.test.mjs",
+      "line": 74,
+      "name": "Adsterra analysis and blacklist target: zero impressions with clicks cannot divide by zero",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/adsterra-roi/blacklist-action-contract.test.mjs",
+      "line": 5,
+      "name": "Adsterra replacement authenticates and reruns server analysis from original inputs",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/adsterra-roi/blacklist-safety.test.mjs",
+      "line": 1,
+      "name": "lib\\adsterra-roi\\blacklist-safety.test.mjs",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/adsterra-roi/blacklist.test.mjs",
+      "line": 67,
+      "name": "target independently evaluates CTR instead of trusting a candidate flag",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "deepStrictEqual"
+    },
+    {
+      "file": "lib/adsterra-roi/campaign-status-action-contract.test.mjs",
+      "line": 7,
+      "name": "campaign activity actions authenticate, scope config ownership, and keep campaign ID server-authoritative",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/adsterra-roi/config-repository.test.mjs",
+      "line": 7,
+      "name": "same source tag is allowed when editing the owning config",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/adsterra-roi/custom-bid-write.test.mjs",
+      "line": 1,
+      "name": "lib\\adsterra-roi\\custom-bid-write.test.mjs",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/adsterra-roi/security-contract.test.mjs",
+      "line": 5,
+      "name": "Adsterra actions authenticate, scope credentials, and keep secrets server-side",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/adsterra-roi/ux-contract.test.mjs",
+      "line": 25,
+      "name": "Adsterra explains the Rp1.000 minimum and labels insufficient spend",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/adsterra-scheduler/runner-contract.test.mjs",
+      "line": 5,
+      "name": "production scheduler wiring reuses existing credential, client, and verified activity flow",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/adsterra-scheduler/toggle.test.mjs",
+      "line": 19,
+      "name": "auto schedule action authenticates and never calls Adsterra provider activity code",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/adsterra-scheduler/toggle.test.mjs",
+      "line": 27,
+      "name": "campaign UI keeps automation separate from the existing manual Power action",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/clickadu-history/daily-sync.test.mjs",
+      "line": 30,
+      "name": "automatic catch-up processes each date, advances coverage after persistence, and gets current budget once",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/clickadu-history/daily-sync.test.mjs",
+      "line": 53,
+      "name": "failed API or persistence never advances the failed date",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "rejects"
+    },
+    {
+      "file": "lib/clickadu-history/persistence.test.mjs",
+      "line": 6,
+      "name": "upsert uses config and date identity and only updates available API fields",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/clickadu-roi/blacklist-action-contract.test.mjs",
+      "line": 5,
+      "name": "blacklist replacement is explicit, authenticated, scoped, and re-derives candidates",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/clickadu-roi/blacklist.test.mjs",
+      "line": 101,
+      "name": "ambiguous write is resolved by one read verification without a second PUT",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/clickadu-roi/blacklist.test.mjs",
+      "line": 75,
+      "name": "replacement succeeds only after an exact post-write verification",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/clickadu-roi/blacklist.test.mjs",
+      "line": 82,
+      "name": "NO_CHANGE skips Clickadu PUT",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/clickadu-roi/blacklist.test.mjs",
+      "line": 90,
+      "name": "verification rejects extra and missing zones",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "rejects"
+    },
+    {
+      "file": "lib/clickadu-roi/blacklist.test.mjs",
+      "line": 95,
+      "name": "ordinary PUT HTTP failure is never reported as success",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "rejects"
+    },
+    {
+      "file": "lib/clickadu-roi/ui-contract.test.mjs",
+      "line": 5,
+      "name": "Clickadu page exposes configuration, read-only analysis, and copy-only candidates",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/clickadu-roi/ui-contract.test.mjs",
+      "line": 50,
+      "name": "Clickadu analysis uses a synchronous in-flight guard and resets loading",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/clickadu-roi/ui-contract.test.mjs",
+      "line": 61,
+      "name": "Clickadu explains the Rp1.000 minimum decision cost",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/dashboard/adsterra-overview.test.mjs",
+      "line": 68,
+      "name": "Adsterra overview stays a passive foundation, not a Dedetstudio page section",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "doesNotMatch"
+    },
+    {
+      "file": "lib/dashboard/shopee-overview.test.mjs",
+      "line": 19,
+      "name": "Shopee Overview loads only the latest scoped commission and click activity",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/filter/campaign-modes.test.mjs",
+      "line": 28,
+      "name": "shared query keeps ownership, aggregate-safe date joins, and global pagination",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/filter/first-delivery-query.test.mjs",
+      "line": 129,
+      "name": "workspace and history show the delivery label without changing input or table layout",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/filter/server-pagination.test.mjs",
+      "line": 13,
+      "name": "filter search, sort, direction, and page-size changes reset page",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/filter/server-pagination.test.mjs",
+      "line": 32,
+      "name": "filter reset clears search/range/sort/page while preserving page size",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "deepStrictEqual"
+    },
+    {
+      "file": "lib/filter/server-pagination.test.mjs",
+      "line": 49,
+      "name": "queries paginate and order aggregated campaign/history data on the server",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/filter/server-pagination.test.mjs",
+      "line": 6,
+      "name": "filter URL state validates defaults, WL, start sorting, and page sizes",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "deepStrictEqual"
+    },
+    {
+      "file": "lib/filter/sync-button-location.test.mjs",
+      "line": 5,
+      "name": "Meta sync is scoped from Shopee detail and absent from Filter",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/filter/unresolved-budget-query.test.mjs",
+      "line": 102,
+      "name": "duplicate alert shows groups, scoped identities and dates in all workspaces without changing unresolved",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/filter/unresolved-budget-query.test.mjs",
+      "line": 118,
+      "name": "all four workspaces expose named unresolved details in a bounded native disclosure",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/meta-campaign-settings/reader.test.mjs",
+      "line": 1,
+      "name": "lib\\meta-campaign-settings\\reader.test.mjs",
+      "errorCode": null,
+      "operator": null
+    },
+    {
+      "file": "lib/overview-groups/route.test.mjs",
+      "line": 6,
+      "name": "group route keeps the branch's individual Traffic surface and reads member scope once for either role",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/shopee-click-import/importer.test.mjs",
+      "line": 10,
+      "name": "final click import reparses, locks, rematches, then persists",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/shopee-click-import/importer.test.mjs",
+      "line": 22,
+      "name": "changed file and stale match never persist",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "rejects"
+    },
+    {
+      "file": "lib/shopee-import/route-contract.test.mjs",
+      "line": 5,
+      "name": "Import Shopee is the first account workflow without changing existing routes",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "deepStrictEqual"
+    },
+    {
+      "file": "lib/traffic-balances/service.test.mjs",
+      "line": 18,
+      "name": "uses exact account/provider credential scope without requiring campaign config",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "deepStrictEqual"
+    },
+    {
+      "file": "lib/traffic-balances/service.test.mjs",
+      "line": 68,
+      "name": "success timestamp is taken after the provider completes",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/traffic-credentials/schema-contract.test.mjs",
+      "line": 5,
+      "name": "TrafficCredential is additive, provider-scoped, and stores only encrypted secret",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "match"
+    },
+    {
+      "file": "lib/traffic-roi/dedet-no-daily.test.mjs",
+      "line": 24,
+      "name": "all non-daily Traffic server functions and protected modules remain byte-identical",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "strictEqual"
+    },
+    {
+      "file": "lib/traffic-roi/dedet-no-daily.test.mjs",
+      "line": 44,
+      "name": "old Traffic overview URLs render only Meta with no Traffic query, while balances and Replace history remain",
+      "errorCode": "ENOENT",
+      "operator": null
+    },
+    {
+      "file": "lib/traffic-roi/dedet-no-daily.test.mjs",
+      "line": 75,
+      "name": "Overview loads Meta and Replace history only, not Traffic daily coverage/overview",
+      "errorCode": "ERR_ASSERTION",
+      "operator": "doesNotMatch"
+    }
+  ]
+}

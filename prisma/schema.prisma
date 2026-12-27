@@ -426,9 +426,84 @@ model Campaign {
   dailyMetrics         CampaignDailyMetric[]
   dailyBudgetSnapshots CampaignDailyBudgetSnapshot[]
   commissionCoverages  ShopeeCommissionCoverage[]
+  adSets               AdSet[]
 
   @@index([metaAccountId])
   @@index([metaStatus, effectiveDailyBudget])
+}
+
+// Meta identities are stable across renames. Parent deletion is deliberately restricted.
+model AdSet {
+  id                   Int       @id @default(autoincrement())
+  metaAdSetId          String    @unique @db.VarChar(100)
+  campaignId           Int
+  name                 String    @db.Text
+  metaStatus           String?   @db.VarChar(50)
+  effectiveStatus      String?   @db.VarChar(50)
+  dailyBudget          Decimal?  @db.Decimal(18, 2)
+  lifetimeBudget       Decimal?  @db.Decimal(18, 2)
+  startTime            DateTime?
+  endTime              DateTime?
+  metaCreatedAt        DateTime?
+  metaUpdatedAt        DateTime?
+  metadataSyncedAt     DateTime
+  historySyncedThrough DateTime? @db.Date
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  campaign             Campaign  @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  ads                  Ad[]
+  dailyMetrics         AdSetDailyMetric[]
+  insightCoverages     AdSetInsightCoverage[]
+
+  @@index([campaignId])
+}
+
+model Ad {
+  id               Int       @id @default(autoincrement())
+  metaAdId         String    @unique @db.VarChar(100)
+  adSetId          Int
+  name             String    @db.Text
+  metaStatus       String?   @db.VarChar(50)
+  effectiveStatus  String?   @db.VarChar(50)
+  metaCreatedAt    DateTime?
+  metaUpdatedAt    DateTime?
+  metadataSyncedAt DateTime
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  adSet            AdSet     @relation(fields: [adSetId], references: [id], onDelete: Restrict)
+
+  @@index([adSetId])
+}
+
+model AdSetDailyMetric {
+  id           Int      @id @default(autoincrement())
+  adSetId      Int
+  date         DateTime @db.Date
+  spend        Decimal? @db.Decimal(18, 2)
+  clickFp      Int?
+  cpcFp        Decimal? @db.Decimal(20, 6)
+  commission   Decimal? @db.Decimal(21, 5)
+  shopeeClicks Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  adSet        AdSet    @relation(fields: [adSetId], references: [id], onDelete: Restrict)
+
+  @@unique([adSetId, date])
+  @@index([date])
+}
+
+// A range is published in bounded finalization units after its final page commits.
+// Coverage means the query completed, not that missing metrics are known zeros.
+model AdSetInsightCoverage {
+  id          Int      @id @default(autoincrement())
+  adSetId     Int
+  since       DateTime @db.Date
+  until       DateTime @db.Date
+  completedAt DateTime
+  adSet       AdSet    @relation(fields: [adSetId], references: [id], onDelete: Restrict)
+
+  @@unique([adSetId, since, until])
+  @@index([until])
 }
 
 model CampaignDailyMetric {
