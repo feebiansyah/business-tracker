@@ -16,6 +16,13 @@ function identity(value: string) {
   return value;
 }
 
+export class AdSetHierarchyIncompleteError extends Error {
+  constructor(metaAdSetId: string) {
+    super(`Hierarki Ad Set belum lengkap: insights memuat Ad Set ${identity(metaAdSetId)} yang tidak dikenal dalam snapshot run. Angka belum seluruhnya teratribusi; jalankan Sync ulang metadata.`);
+    this.name = "AdSetHierarchyIncompleteError";
+  }
+}
+
 function dateTime(value: string | undefined) {
   if (value === undefined) return undefined;
   const parsed = new Date(value);
@@ -134,12 +141,17 @@ export async function persistAdSetInsightPage(db: HierarchyDb, scope: StoredAdSe
   const since = dateOnly(range.since), until = dateOnly(range.until);
   if (since > until) throw new Error("Rentang insights Ad Set tidak valid.");
   const selectedIds = new Set(range.adSetIds);
+  const known = new Set(scope.map(s => s.metaAdSetId));
   const selected = new Map(scope.filter(s => selectedIds.has(s.id)).map(s => [s.metaAdSetId, s]));
   if (selected.size !== selectedIds.size) throw new Error("Scope checkpoint Ad Set tidak lengkap.");
   for (const row of rows) {
     const parent = selected.get(row.adset_id);
-    // Account-wide insights can include objects outside this immutable coverage snapshot.
-    if (!parent) continue;
+    // Account-wide insights may contain known objects outside this range, but an
+    // unknown identity is a hierarchy gap, never permission to expand the snapshot.
+    if (!parent) {
+      if (!known.has(row.adset_id)) throw new AdSetHierarchyIncompleteError(row.adset_id);
+      continue;
+    }
     if (parent.metaCampaignId !== row.campaign_id) throw new Error("Induk insights Ad Set tidak sesuai.");
     const date = dateOnly(row.date_start);
     if (date < since || date > until || row.date_stop !== row.date_start) throw new Error("Insights Ad Set di luar rentang harian.");
@@ -151,6 +163,8 @@ export async function persistAdSetInsightPage(db: HierarchyDb, scope: StoredAdSe
     });
   }
   if (!finalPage) return;
+  // Coverage applies only to these selected IDs/range. It is not a guarantee of
+  // full-run attribution; unknown identities abort their page before finalization.
   for (const adSetId of selectedIds) await db.adSetInsightCoverage.upsert({
     where: { adSetId_since_until: { adSetId, since, until } },
     create: { adSetId, since, until, completedAt }, update: { completedAt },

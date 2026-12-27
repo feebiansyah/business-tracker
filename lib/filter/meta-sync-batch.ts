@@ -10,11 +10,11 @@ import { persistInsightChunk, retryMetaSyncTransaction, upsertCampaignMetadata }
 import { resolveEffectiveDailyBudget } from "./rules";
 import { upsertCampaignDailyBudgetSnapshot } from "@/lib/dashboard/budget-snapshots";
 import { persistMetaAccountDailySpend } from "@/lib/dashboard/account-spend";
-import { persistAdMetadata, persistAdSetMetadata, persistAdSetInsightPage, planAdSetHistory, readAdParents, readAdSetScope } from "./adset-sync";
+import { AdSetHierarchyIncompleteError, persistAdMetadata, persistAdSetMetadata, persistAdSetInsightPage, planAdSetHistory, readAdParents, readAdSetScope } from "./adset-sync";
 
 export type MetaSyncBatchResult = { progress: MetaSyncProgress; shouldContinue: boolean; blocked: boolean; paused: boolean };
 const isRateLimit = (error: unknown) => error instanceof MetaApiError && [4,17,32,613].includes(error.code ?? -1) || error instanceof MetaSyncPauseError && error.rateLimited;
-const safeError = (error: unknown) => error instanceof MetaApiError ? `Pembacaan Meta gagal${error.code ? ` (kode ${error.code})` : ""}.` : "Unit Sync gagal disimpan. WL lain dapat dilanjutkan.";
+const safeError = (error: unknown) => error instanceof AdSetHierarchyIncompleteError ? error.message : error instanceof MetaApiError ? `Pembacaan Meta gagal${error.code ? ` (kode ${error.code})` : ""}.` : "Unit Sync gagal disimpan. WL lain dapat dilanjutkan.";
 const asCoverage = (c: { id: number; metaCampaignId: string; startTime: Date | null; historySyncedThrough: Date | null; metaStatus?: string | null; effectiveDailyBudget?: { toNumber(): number } | null }): SyncCampaignCoverage => ({ id: c.id, metaCampaignId: c.metaCampaignId, startDate: c.startTime ? syncDate(c.startTime) : null, historySyncedThrough: c.historySyncedThrough ? syncDate(c.historySyncedThrough) : null, metaStatus: c.metaStatus ?? null, effectiveDailyBudget: c.effectiveDailyBudget?.toNumber() ?? null });
 
 export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(), startedAt = Date.now() }: { shopeeAccountId: number; owner: string; now?: Date; startedAt?: number }): Promise<MetaSyncBatchResult> {
