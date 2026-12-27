@@ -1,0 +1,87 @@
+import "server-only";
+
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/lib/generated/prisma/client";
+import { campaignModes, type CampaignMode } from "@/lib/filter/campaign-modes";
+import { campaignModeWhere, type PageInfo } from "@/lib/filter/queries";
+import { parseAdSetHistoryParams, type AdSetHistoryParams } from "@/lib/filter/adset-history";
+
+export type CampaignAdSet = {
+  id: number; metaAdSetId: string; campaignId: number; name: string;
+  metaStatus: string | null; effectiveStatus: string | null;
+  ads: { id: number; name: string }[];
+};
+export type CampaignAdSets = Record<number, CampaignAdSet[]>;
+export type AdSetDailyRow = {
+  id: number; date: string; spend: number | null; costWithFee: number | null;
+  clickFp: number | null; cpcFp: number | null;
+  commission: number | null; shopeeClicks: number | null;
+  profit: number | null; profitPercent: number | null; clickPercent: number | null; cpcShopee: number | null;
+};
+export type AdSetHistoryDetail = {
+  adSet: { id: number; metaAdSetId: string; name: string; status: string | null };
+  campaign: { id: number; name: string; wlName: string };
+  dailyMetrics: AdSetDailyRow[];
+  pagination: PageInfo;
+  state: AdSetHistoryParams;
+};
+
+function validId(id: number) { return Number.isSafeInteger(id) && id > 0; }
+function validScope(accountId: number, mode: CampaignMode) { return validId(accountId) && campaignModes.includes(mode); }
+
+// Bound to the current Campaign page. Prisma batches the nested Ads relation;
+// no child lookups in a loop and no daily-metric joins that could multiply totals.
+export async function getCampaignAdSets(shopeeAccountId: number, mode: CampaignMode, campaignIds: number[]): Promise<CampaignAdSets> {
+  if (!validScope(shopeeAccountId, mode) || !Array.isArray(campaignIds) || campaignIds.length > 100 || !campaignIds.every(validId)) return {};
+  const ids = [...new Set(campaignIds)];
+  if (!ids.length) return {};
+  const result: CampaignAdSets = Object.fromEntries(ids.map(id => [id, []]));
+  const rows = await prisma.adSet.findMany({
+    where: { campaignId: { in: ids }, campaign: { ...campaignModeWhere(mode), metaAccount: { shopeeAccountId } } },
+    select: {
+      id: true, metaAdSetId: true, campaignId: true, name: true, metaStatus: true, effectiveStatus: true,
+      ads: { select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] },
+    },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+  for (const row of rows) result[row.campaignId].push(row);
+  return result;
+}
+
+export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMode, campaignId: number, adSetId: number, params: AdSetHistoryParams): Promise<AdSetHistoryDetail | null> {
+  if (!validScope(shopeeAccountId, mode) || !validId(campaignId) || !validId(adSetId)) return null;
+  const state = parseAdSetHistoryParams(params);
+  const scope = { campaignId, campaign: { ...campaignModeWhere(mode), metaAccount: { shopeeAccountId } } };
+  const adSet = await prisma.adSet.findFirst({
+    where: { id: adSetId, ...scope },
+    select: { id: true, metaAdSetId: true, name: true, metaStatus: true, effectiveStatus: true, campaign: { select: { id: true, name: true, metaAccount: { select: { name: true } } } } },
+  });
+  if (!adSet) return null;
+  const where = { adSetId, adSet: scope };
+  const total = await prisma.adSetDailyMetric.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / state.pageSize));
+  const page = Math.min(state.page, pageCount);
+  const field = state.sort === "costWithFee" ? "spend" : state.sort;
+  // +5% preserves spend ordering; all optional metrics keep missing values last.
+  const order: Prisma.AdSetDailyMetricOrderByWithRelationInput = field === "date"
+    ? { date: state.dir }
+    : { [field]: { sort: state.dir, nulls: "last" } };
+  const rows = await prisma.adSetDailyMetric.findMany({
+    where,
+    select: { id: true, date: true, spend: true, clickFp: true, cpcFp: true, commission: true, shopeeClicks: true },
+    orderBy: [order, { id: "asc" }],
+    skip: (page - 1) * state.pageSize, take: state.pageSize,
+  });
+  return {
+    adSet: { id: adSet.id, metaAdSetId: adSet.metaAdSetId, name: adSet.name, status: adSet.effectiveStatus ?? adSet.metaStatus },
+    campaign: { id: adSet.campaign.id, name: adSet.campaign.name, wlName: adSet.campaign.metaAccount.name },
+    dailyMetrics: rows.map(row => {
+      const spend = row.spend === null ? null : Number(row.spend);
+      // Stage 3 has no Shopee attribution. Never borrow Campaign data or infer zero.
+      return { id: row.id, date: row.date.toISOString().slice(0, 10), spend, costWithFee: spend === null ? null : spend * 1.05,
+        clickFp: row.clickFp, cpcFp: row.cpcFp === null ? null : Number(row.cpcFp), commission: null, shopeeClicks: null,
+        profit: null, profitPercent: null, clickPercent: null, cpcShopee: null };
+    }),
+    pagination: { total, page, pageCount, pageSize: state.pageSize }, state: { ...state, page },
+  };
+}

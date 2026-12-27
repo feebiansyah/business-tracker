@@ -22,6 +22,8 @@ test("reviewed rows have consistent blue hover, left accent and a small accessib
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
     "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
+    "@/components/filter/adset-history-modal": { AdSetHistoryModal: () => null },
+    "@/components/filter/campaign-adset-list": { CampaignAdSetList: () => null },
     "@/components/filter/campaign-history-modal": { CampaignHistoryModal: () => null },
     "@/components/filter/post-type-select": { PostTypeSelect: () => null },
     "@/components/meta-campaign-controls/campaign-manager-modal": { CampaignManagerModal: () => null, createCampaignPreviewStore: () => new Map() },

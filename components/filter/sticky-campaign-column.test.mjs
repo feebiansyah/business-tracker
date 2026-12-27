@@ -10,6 +10,8 @@ test("financial text colors are shared by all modes; zero/missing stay neutral a
     "next/navigation":{useRouter:()=>({push(){}})},
     "@/components/filter/sortable-header":loadTs("components/filter/sortable-header.tsx"),
     "@/components/filter/table-pagination":loadTs("components/filter/table-pagination.tsx"),
+    "@/components/filter/adset-history-modal": { AdSetHistoryModal: () => null },
+    "@/components/filter/campaign-adset-list": { CampaignAdSetList: () => null },
     "@/components/filter/campaign-history-modal":{CampaignHistoryModal:()=>null},
     "@/components/filter/post-type-select":{PostTypeSelect:()=>null},
     "@/components/meta-campaign-controls/campaign-manager-modal":{createCampaignPreviewStore:()=>new Map(),CampaignManagerModal:()=>null},
