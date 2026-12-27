@@ -92,13 +92,13 @@ test("Ad Set history preserves daily columns, explicit missing values, sticky sc
   const html = renderToStaticMarkup(tree);
   const body = html.split("<tbody")[1].split("</tbody>")[0];
   assert.equal((body.match(/<tr/g) ?? []).length, 2);
-  assert.equal((body.match(/Belum tersedia/g) ?? []).length, 16);
+  assert.equal((body.match(/>—<\/td>/g) ?? []).length, 16);
   assert.match(body, /Rp(?:&#x27;|\u00a0| )0/);
   assert.match(html, /Klik Shopee/);
   assert.match(html, /sticky top-0/);
-  assert.match(html, /sticky left-0/);
+  assert.doesNotMatch(html, /sticky left-0/);
   assert.match(html, /overflow-auto/);
-  assert.match(html, /TOTAL HALAMAN/);
+  assert.match(html, />TOTAL<\/td>/);
   assert.match(html, /Berikutnya/);
   assert.doesNotMatch(html, /Tambahkan note|type="checkbox"|Belum Import|NaN|Infinity/);
   const pager = nodes(tree, n => n.props?.onPageChange)[0];
@@ -108,7 +108,8 @@ test("Ad Set history preserves daily columns, explicit missing values, sticky sc
   assert.deepEqual(changes.at(-1), { pageSize: 50 });
   const empty = renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows: [], pagination: { ...pagination, total: 0, pageCount: 1 }, state, onChange() {} }));
   assert.match(empty, /Belum ada histori harian Ad Set/);
-  assert.doesNotMatch(empty, /<tfoot/);
+  assert.match(empty, /<tfoot/);
+  assert.doesNotMatch(empty, /Rp(?:&#x27;|\u00a0| )0/);
 });
 
 test("Ad Set read path contains no Meta calls, Campaign fallback or manual-note mutation", async () => {

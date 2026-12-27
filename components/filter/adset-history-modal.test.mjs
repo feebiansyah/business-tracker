@@ -40,7 +40,7 @@ function harness() {
   const { AdSetHistoryModal } = loadTs("components/filter/adset-history-modal.tsx", {
     react,
     "@/app/shopee/[id]/filter/adset-actions": { getAdSetHistoryAction: (...args) => new Promise((resolve, reject) => requests.push({ args, resolve, reject })) },
-    "@/components/filter/adset-daily-table": { AdSetDailyTable: () => null },
+    "./adset-daily-detail.tsx": { AdSetDailyDetail: () => null },
   });
   const props = { mode: "filter", shopeeAccountId: 7, campaignId: 41, adSetId: 11, adSetName: "Set 11", onClose: () => { closed++; } };
   return {
@@ -59,7 +59,7 @@ function harness() {
   };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const result = (id, page = 1) => ({ success: true, data: { adSet: { id, name: `Set ${id}`, metaAdSetId: `set-${id}`, status: null }, campaign: { id: 41, name: "Campaign", wlName: "WL" }, dailyMetrics: [{ id, date: "2026-12-01", spend: null }], state: { sort: "date", dir: "asc", page, pageSize: 25 }, pagination: { total: 61, page, pageCount: 3, pageSize: 25 } } });
+const result = (id, page = 1) => ({ success: true, data: { adSet: { id, name: `Set ${id}`, metaAdSetId: `set-${id}`, status: null, budget: null, startDate: null, totalSpend: null }, campaign: { id: 41, name: "Campaign", wlName: "WL" }, dailyMetrics: [{ id, date: "2026-12-01", spend: null }], state: { sort: "date", dir: "asc", page, pageSize: 25 }, pagination: { total: 61, page, pageCount: 3, pageSize: 25 } } });
 
 test("modal paginates on the server, hides stale data and ignores superseded/unmounted responses", async () => {
   const h = harness();
@@ -69,19 +69,19 @@ test("modal paginates on the server, hides stale data and ignores superseded/unm
     assert.deepEqual(h.requests[0].args.slice(0, 4), [7, "filter", 41, 11]);
     h.requests[0].resolve(result(11)); await tick();
     tree = h.render();
-    let table = nodes(tree, node => node.props?.rows)[0];
-    assert.equal(table.props.rows[0].id, 11);
+    let table = nodes(tree, node => node.props?.detail)[0];
+    assert.equal(table.props.detail.dailyMetrics[0].id, 11);
     table.props.onChange({ page: 2 });
     tree = h.render();
-    assert.equal(nodes(tree, node => node.props?.rows).length, 0, "old page hidden while next page loads");
+    assert.equal(nodes(tree, node => node.props?.detail).length, 0, "old page hidden while next page loads");
     assert.equal(h.requests[1].args[4].page, 2);
     h.props.adSetId = 12; h.props.adSetName = "Set 12";
     h.render();
     h.requests[2].resolve(result(12)); await tick();
     h.requests[1].resolve(result(11, 2)); await tick();
     tree = h.render();
-    table = nodes(tree, node => node.props?.rows)[0];
-    assert.equal(table.props.rows[0].id, 12);
+    table = nodes(tree, node => node.props?.detail)[0];
+    assert.equal(table.props.detail.dailyMetrics[0].id, 12);
     table.props.onChange({ page: 3 }); h.render();
     const before = h.writes;
     h.unmount();

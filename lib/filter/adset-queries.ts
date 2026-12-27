@@ -19,7 +19,7 @@ export type AdSetDailyRow = {
   profit: number | null; profitPercent: number | null; clickPercent: number | null; cpcShopee: number | null;
 };
 export type AdSetHistoryDetail = {
-  adSet: { id: number; metaAdSetId: string; name: string; status: string | null };
+  adSet: { id: number; metaAdSetId: string; name: string; status: string | null; budget: number | null; startDate: string | null; totalSpend: number | null };
   campaign: { id: number; name: string; wlName: string };
   dailyMetrics: AdSetDailyRow[];
   pagination: PageInfo;
@@ -54,11 +54,14 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
   const scope = { campaignId, campaign: { ...campaignModeWhere(mode), metaAccount: { shopeeAccountId } } };
   const adSet = await prisma.adSet.findFirst({
     where: { id: adSetId, ...scope },
-    select: { id: true, metaAdSetId: true, name: true, metaStatus: true, effectiveStatus: true, campaign: { select: { id: true, name: true, metaAccount: { select: { name: true } } } } },
+    select: { id: true, metaAdSetId: true, name: true, metaStatus: true, effectiveStatus: true, dailyBudget: true, startTime: true, campaign: { select: { id: true, name: true, metaAccount: { select: { name: true } } } } },
   });
   if (!adSet) return null;
   const where = { adSetId, adSet: scope };
-  const total = await prisma.adSetDailyMetric.count({ where });
+  const [total, spendAggregate] = await Promise.all([
+    prisma.adSetDailyMetric.count({ where }),
+    prisma.adSetDailyMetric.aggregate({ where, _sum: { spend: true }, _count: { spend: true } }),
+  ]);
   const pageCount = Math.max(1, Math.ceil(total / state.pageSize));
   const page = Math.min(state.page, pageCount);
   const field = state.sort === "costWithFee" ? "spend" : state.sort;
@@ -73,7 +76,9 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
     skip: (page - 1) * state.pageSize, take: state.pageSize,
   });
   return {
-    adSet: { id: adSet.id, metaAdSetId: adSet.metaAdSetId, name: adSet.name, status: adSet.effectiveStatus ?? adSet.metaStatus },
+    adSet: { id: adSet.id, metaAdSetId: adSet.metaAdSetId, name: adSet.name, status: adSet.effectiveStatus ?? adSet.metaStatus,
+      budget: adSet.dailyBudget === null ? null : Number(adSet.dailyBudget), startDate: adSet.startTime?.toISOString().slice(0, 10) ?? null,
+      totalSpend: total > 0 && spendAggregate._count.spend === total && spendAggregate._sum.spend !== null ? Number(spendAggregate._sum.spend) : null },
     campaign: { id: adSet.campaign.id, name: adSet.campaign.name, wlName: adSet.campaign.metaAccount.name },
     dailyMetrics: rows.map(row => {
       const spend = row.spend === null ? null : Number(row.spend);

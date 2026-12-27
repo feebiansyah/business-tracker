@@ -6,6 +6,7 @@ import type { CampaignMode } from "@/lib/filter/campaign-modes";
 import type { MetaAdSetSettings, MetaCampaignSettingsActionResult } from "@/lib/meta-campaign-settings/types";
 import { createMetaSettingsRequestGate } from "./meta-campaign-settings-state";
 import { resolvePostType, type ManualPostType } from "@/lib/campaign-post-type/model";
+import { HistoryMetaSummary } from "./history-summary.tsx";
 
 const fields: Array<[keyof Pick<MetaAdSetSettings, "contentType" | "placements" | "age" | "locations" | "gender">, string]> = [
   ["contentType", "Jenis konten"], ["placements", "Penempatan"], ["age", "Umur"], ["locations", "Lokasi"], ["gender", "Gender"],
@@ -50,9 +51,7 @@ export function MetaCampaignSettings({ mode, shopeeAccountId, campaignId, compac
 
   if (compact) {
     const reference = result?.success ? result.data.reference : null;
-    return <dl aria-label="Informasi Meta" className="grid min-w-0 shrink-0 grid-cols-2 gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-2 py-2 text-[10px] sm:grid-cols-5">
-      {fields.map(([key, label]) => <div key={key} className="min-w-0"><dt className="font-medium text-slate-500">{label}</dt><dd className="break-words text-slate-800">{reference ? key === "contentType" ? resolvePostType(result?.success ? result.manualPostType : null, reference[key]) : reference[key] || "—" : "—"}</dd></div>)}
-    </dl>;
+    return <HistoryMetaSummary items={fields.map(([key, label]) => [label, reference ? key === "contentType" ? resolvePostType(result?.success ? result.manualPostType : null, reference[key]) : reference[key] || "—" : "—"] as const)} />;
   }
 
   const explanation = "Pengaturan otomatis dibaca dari Meta. Jenis manual hanya untuk tampilan aplikasi; tidak mengubah iklan.";
