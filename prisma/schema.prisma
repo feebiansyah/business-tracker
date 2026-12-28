@@ -623,3 +623,20 @@ model ShopeeClickImportUnmatched {
 
   @@index([importId, date])
 }
+
+// Immutable import attribution snapshots; no FK changes to existing deletion flows.
+model ShopeeAdSetAttribution {
+  id               Int      @id @default(autoincrement())
+  shopeeAccountId  Int
+  date             DateTime @db.Date
+  metric           String   @db.VarChar(16)
+  tagHash          String   @db.Char(64)
+  normalizedTag    String   @db.Text
+  adSetId          Int
+  campaignId       Int
+  metaAdSetId      String   @db.VarChar(64)
+  createdAt        DateTime @default(now())
+
+  @@unique([shopeeAccountId, date, metric, tagHash], map: "ShopeeAdSetAttribution_source_key")
+  @@unique([adSetId, date, metric], map: "ShopeeAdSetAttribution_target_key")
+}

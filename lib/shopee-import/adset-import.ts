@@ -13,6 +13,7 @@ import { persistClickImportInTransaction } from "../shopee-click-import/persiste
 import { aggregateClickaduCommissions } from "./clickadu-commission.ts";
 import { aggregateAdsterraCommissions } from "./adsterra-commission.ts";
 import { loadShopeeAdSetCandidates, matchAdSetCommissions, matchAdSetClicks, assertNoLegacy, assertNoAmbiguousSets, adSetCommissionDigest, adSetClickDigest, type AttributionDb } from "./adset-attribution.ts";
+import { reserveAdSetAttributions } from "./adset-ledger.ts";
 import { writeAdSetMetric } from "./adset-persistence.ts";
 import type { ShopeeCommissionPreview } from "./types.ts";
 import type { ClickPreview } from "../shopee-click-import/types.ts";
@@ -82,6 +83,7 @@ export async function importAdSetCommissions(input: FinalImportInput, deps: AdSe
     await assertNoLegacy(tx, input.shopeeAccountId, "commission", aggregation.dateFrom, aggregation.dateTo);
     if (!equal(adSetCommissionDigest(input.shopeeAccountId, { ...aggregation, ...match }), input.confirmation.matchDigest)) throw new ShopeeImportError("PREVIEW_STALE", "Preview sudah tidak berlaku.");
     assertNoAmbiguousSets(match.unmatched);
+    await reserveAdSetAttributions(tx, input.shopeeAccountId, "commission", match.matched, aggregation.dateFrom, aggregation.dateTo);
     const clickaduConfigs = await tx.clickaduCampaignConfig.findMany({ where: { shopeeAccountId: input.shopeeAccountId }, select: { id: true, sourceTag: true } });
     const adsterraConfigs = await tx.adsterraCampaignConfig.findMany({ where: { shopeeAccountId: input.shopeeAccountId }, select: { id: true, sourceTag: true } });
     return persistCommissionImportInTransaction(tx, { ...aggregation, ...match, originalFilename, shopeeAccountId: input.shopeeAccountId, fileSha256: input.confirmation.fileSha256,
@@ -98,6 +100,7 @@ export async function importAdSetClicks(input: FinalImportInput, deps: AdSetImpo
     await assertNoLegacy(tx, input.shopeeAccountId, "shopeeClicks", aggregation.dateFrom, aggregation.dateTo);
     if (!equal(adSetClickDigest(input.shopeeAccountId, { ...aggregation, ...match }), input.confirmation.matchDigest)) throw new ShopeeImportError("PREVIEW_STALE", "Preview sudah tidak berlaku.");
     assertNoAmbiguousSets(match.unmatched);
+    await reserveAdSetAttributions(tx, input.shopeeAccountId, "shopeeClicks", match.matched, aggregation.dateFrom, aggregation.dateTo);
     return persistClickImportInTransaction(tx, { ...aggregation, ...match, originalFilename, shopeeAccountId: input.shopeeAccountId, fileSha256: input.confirmation.fileSha256 },
       async () => writeAdSetMetric(tx, input.shopeeAccountId, "shopeeClicks", match.matched));
   });

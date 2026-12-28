@@ -2,7 +2,7 @@
 
 **Base:** production-catalog-novia, 390844cc6d93d5d26a4abed393233d0870e5fbe0.
 **Branch:** review/catalog-novia-stage4. No production push or deployment.
-**Authorization:** Stage 4 request plus explicit approval of transactional Ad Set-to-Campaign roll-up and exactly two nullable source fields on CampaignDailyMetric.
+**Authorization:** Stage 4 request plus explicit approval of transactional Ad Set-to-Campaign roll-up and two nullable source fields on CampaignDailyMetric; subsequent review authorization permits exactly one additional attribution table and additive migration.
 
 ## Design
 
@@ -45,8 +45,22 @@ Ad Set history reads stored commission/clicks and uses the existing financial he
 
 ## Deployment and limitations
 
-The additive migration contains only two nullable VARCHAR(32) columns on CampaignDailyMetric. It has no defaults, DML, backfill, deletions or changes to existing relations. It must be applied through the approved deployment workflow before using the new importer; it has not been applied during development.
+The original additive migration contains only two nullable VARCHAR(32) columns on CampaignDailyMetric. The approved review correction adds a separate CREATE TABLE migration for ShopeeAdSetAttribution, described below. It has no defaults, DML, backfill, deletions or changes to existing relations. It must be applied through the approved deployment workflow before using the new importer; it has not been applied during development.
 
 Conflicts abort the whole CSV transaction, including its import receipt and coverage. Successful unmatched-not-found processing retains the pre-existing unmatched behavior. Existing preview reason codes and Campaign wording remain to honor the UI freeze; final ambiguity errors identify Ad Sets. Re-import can create another audit receipt as before, while financial rows are replaced idempotently.
 
 No production database or live Meta API tests were run. Transaction/SQL behavior is exercised with mocks; a deployment environment should verify MySQL execution after review. Overview source and financial formulas, traffic-specific import modules, Meta Sync, Campaign review controls, and all CSS/layout remain unchanged.
+
+## Approved attribution-conflict correction
+
+Review reproduced double counting when a new Preview rematched the same account/date/type/TagLink from Ad Set A to B. Four failing regression cases covered commission/click and the same/different parent Campaign. The approved correction adds only one table, ShopeeAdSetAttribution, without altering existing tables or relations, and a CREATE TABLE-only migration. No backfill, DML, deletion, or migration execution.
+
+Immutable snapshots record account, date, metric, normalized TagLink plus SHA-256 index key, Ad Set ID, Meta identity, and parent Campaign ID. Unique constraints protect both source (account/date/metric/tagHash) and destination (Ad Set/date/metric). Identifiers are snapshots without foreign keys, so existing delete/transfer flows gain no new constraints or cascading behavior. Full normalized text is compared as well as its hash.
+
+After existing locks, legacy checks, fresh scoped matching and confirmation validation, final import checks/reserves attribution before any receipt or coverage. A changed source destination, different source claiming the same destination, parent/identity/account change, or unique-key collision throws ATTRIBUTION_CONFLICT. Reservation, metrics, roll-up, receipt and coverage share one transaction. Repeat imports retain the original snapshot and replace financial values normally. Reads/writes use batches of 500 where target lists grow; no per-Ad-Set queries.
+
+Non-null pre-ledger leaf metrics (including zero) anywhere in the account/date-range/type, or pre-ledger Campaign roll-ups without attribution, block the import conservatively. No attribution is inferred or adopted from old names or values. Such historical overlap remains blocked pending a separately approved reconciliation process. Different accounts, dates and metric types remain independent.
+
+Verification of correction: Prisma validate and client generation passed offline with installed engines; TypeScript, scoped ESLint and diff checks passed. Focused import/action/schema/upload-limit suite: 33/33 passed. Related 43-file suite: 177 tests, 174 passed, 3 pre-existing failures; names/error codes/operators/full assertion messages match the previously verified base baseline. Regression coverage includes A-to-B remapping, reverse collisions on rename, pre-ledger zero/orphan roll-up, account/parent changes, whole-file rejection and reservation rollback. No UI, Overview, formulas or Sync changes.
+
+Independent read-only review of this correction found no Critical or Important issues in the guard, transaction/rollback, or migration/schema consistency.
