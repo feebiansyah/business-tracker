@@ -13,12 +13,13 @@ export type CampaignAdSet = {
 };
 export type CampaignAdSets = Record<number, CampaignAdSet[]>;
 export type AdSetDailyRow = {
+  note: string | null; completed: boolean;
   id: number; date: string; spend: number | null; costWithFee: number | null;
   clickFp: number | null; cpcFp: number | null;
   commission: number | null; shopeeClicks: number | null;
   profit: number | null; profitPercent: number | null; clickPercent: number | null; cpcShopee: number | null;
 };
-export type AdSetHistoryTotals = Omit<AdSetDailyRow, "id" | "date">;
+export type AdSetHistoryTotals = Omit<AdSetDailyRow, "id" | "date" | "note" | "completed">;
 export type AdSetHistoryDetail = {
   adSet: { id: number; metaAdSetId: string; name: string; status: string | null; budget: number | null; startDate: string | null; totalSpend: number | null };
   campaign: { id: number; name: string; wlName: string };
@@ -68,12 +69,12 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
   const page = Math.min(state.page, pageCount);
   const field = state.sort === "costWithFee" ? "spend" : state.sort;
   // +5% preserves spend ordering; all optional metrics keep missing values last.
-  const order: Prisma.AdSetDailyMetricOrderByWithRelationInput = field === "date"
-    ? { date: state.dir }
+  const order: Prisma.AdSetDailyMetricOrderByWithRelationInput = (field === "date" || field === "completed")
+    ? { [field]: state.dir }
     : { [field]: { sort: state.dir, nulls: "last" } };
   const rows = await prisma.adSetDailyMetric.findMany({
     where,
-    select: { id: true, date: true, spend: true, clickFp: true, cpcFp: true, commission: true, shopeeClicks: true },
+    select: { id: true, date: true, spend: true, clickFp: true, cpcFp: true, commission: true, shopeeClicks: true, note: true, completed: true },
     orderBy: [order, { id: "asc" }],
     skip: (page - 1) * state.pageSize, take: state.pageSize,
   });
@@ -89,7 +90,7 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
     dailyMetrics: rows.map(row => {
       const spend = row.spend === null ? null : Number(row.spend);
       const commission = row.commission === null ? null : Number(row.commission);
-      return { id: row.id, date: row.date.toISOString().slice(0, 10), spend,
+      return { id: row.id, note: row.note, completed: row.completed, date: row.date.toISOString().slice(0, 10), spend,
         clickFp: row.clickFp, cpcFp: row.cpcFp === null ? null : Number(row.cpcFp), commission, shopeeClicks: row.shopeeClicks,
         ...adSetFinancials(spend, commission, row.clickFp, row.shopeeClicks) };
     }),

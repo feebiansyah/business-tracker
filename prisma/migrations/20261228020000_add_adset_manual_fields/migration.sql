@@ -1,0 +1,3 @@
+ALTER TABLE `AdSetDailyMetric`
+  ADD COLUMN `note` TEXT NULL,
+  ADD COLUMN `completed` BOOLEAN NOT NULL DEFAULT false;

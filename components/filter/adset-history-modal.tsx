@@ -42,7 +42,7 @@ export function AdSetHistoryModal({ mode, shopeeAccountId, campaignId, adSetId, 
     function keydown(event: KeyboardEvent) {
       if (event.key === "Escape") { event.preventDefault(); closeRef.current(); }
       if (event.key !== "Tab") return;
-      const focusable = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), [tabindex="0"]');
+      const focusable = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]');
       const first = focusable?.[0], last = focusable?.[focusable.length - 1];
       if (!first || !last) return;
       if (event.shiftKey && (document.activeElement === first || !panel.current?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
@@ -65,7 +65,7 @@ export function AdSetHistoryModal({ mode, shopeeAccountId, campaignId, adSetId, 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2"><button ref={closeButton} type="button" aria-label="Tutup modal" className="flex size-8 shrink-0 items-center justify-center rounded-md text-xl text-slate-500 hover:bg-slate-100" onClick={onClose}>×</button></div>
       </div>
       <div aria-busy={!result} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2 sm:p-3">
-        {!result ? <p role="status" className="p-6 text-center text-sm text-slate-500">Memuat histori…</p> : !result.success ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{result.message}</p> : detail && <AdSetDailyDetail detail={detail} onChange={change => setState(withAdSetHistoryChange(detail.state, change))} />}
+        {!result ? <p role="status" className="p-6 text-center text-sm text-slate-500">Memuat histori…</p> : !result.success ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{result.message}</p> : detail && <AdSetDailyDetail mode={mode} shopeeAccountId={shopeeAccountId} detail={detail} onChange={change => setState(withAdSetHistoryChange(detail.state, change))} />}
       </div>
     </div>
   </div>;

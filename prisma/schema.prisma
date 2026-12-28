@@ -484,6 +484,8 @@ model AdSetDailyMetric {
   cpcFp        Decimal? @db.Decimal(20, 6)
   commission   Decimal? @db.Decimal(21, 5)
   shopeeClicks Int?
+  note         String?  @db.Text
+  completed    Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   adSet        AdSet    @relation(fields: [adSetId], references: [id], onDelete: Restrict)

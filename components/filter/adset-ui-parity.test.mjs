@@ -21,9 +21,9 @@ const headers = loadTs("components/filter/sortable-header.tsx");
 const pager = loadTs("components/filter/table-pagination.tsx");
 const props = { mode: "filter", shopeeAccountId: 7, campaignId: 41, pagination: { total: 1, page: 1, pageCount: 1, pageSize: 25 }, state: { sort: "date", dir: "asc", page: 1, pageSize: 25 }, compact: true };
 const row = { id: 1, date: "2026-12-01", spend: 100, costWithFee: 105, commission: null, profit: null, profitPercent: null, clickFp: 10, shopeeClicks: null, clickPercent: null, cpcFp: 10, cpcShopee: null, note: "Keep note", completed: true, commissionImported: false };
-const tableStubs = { "next/navigation": { useRouter: () => ({ push() {}, refresh() {} }) }, "@/app/shopee/[id]/filter/actions": {}, "@/components/filter/sortable-header": headers, "@/components/filter/table-pagination": pager, "@/lib/filter/server-pagination": loadTs("lib/filter/server-pagination.ts"), "@/lib/filter/view-model": loadTs("lib/filter/view-model.ts"), "@/lib/filter/metrics": loadTs("lib/filter/metrics.ts"), "@/lib/filter/table-utils": money };
+const tableStubs = { "@/app/shopee/[id]/filter/adset-actions": {}, "next/navigation": { useRouter: () => ({ push() {}, refresh() {} }) }, "@/app/shopee/[id]/filter/actions": {}, "@/components/filter/sortable-header": headers, "@/components/filter/table-pagination": pager, "@/lib/filter/server-pagination": loadTs("lib/filter/server-pagination.ts"), "@/lib/filter/view-model": loadTs("lib/filter/view-model.ts"), "@/lib/filter/metrics": loadTs("lib/filter/metrics.ts"), "@/lib/filter/table-utils": money };
 
-test("Ad Set table uses Barra table/header/footer/scroll styles and first eleven column labels", () => {
+test("Ad Set table uses Barra table/header/footer/scroll styles and all thirteen column labels", () => {
   const { CampaignDailyTable } = reference("components/filter/campaign-daily-table.tsx", tableStubs);
   const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", tableStubs);
   const expected = renderToStaticMarkup(React.createElement(CampaignDailyTable, { ...props, rows: [row] }));
@@ -34,8 +34,8 @@ test("Ad Set table uses Barra table/header/footer/scroll styles and first eleven
   assert.equal(actual.match(/^<div class="([^"]*)"/)[1], expected.match(/^<div class="([^"]*)"/)[1]);
   assert.equal(actual.match(/<div class="([^"]*overflow-auto[^"]*)"/)[1], expected.match(/<div class="([^"]*overflow-auto[^"]*)"/)[1]);
   const labels = html => [...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<span[\s\S]*?<\/span>/g, "").replace(/<[^>]*>/g, ""));
-  assert.deepEqual(labels(actual), labels(expected).slice(0, 11));
-  assert.doesNotMatch(actual, /Belum tersedia|Belum Import|TOTAL HALAMAN|sticky left-0|Tambahkan note|type="checkbox"/);
+  assert.deepEqual(labels(actual), labels(expected));
+  assert.doesNotMatch(actual, /Belum tersedia|Belum Import|TOTAL HALAMAN|sticky left-0/);
   assert.match(actual, /<td class="px-4 py-3">—<\/td>/);
 });
 
@@ -43,7 +43,9 @@ test("Ad Set detail renders both Barra summary rows, with only Ad Set values and
   let tableProps;
   const { AdSetDailyDetail } = loadTs("components/filter/adset-daily-detail.tsx", { "@/components/filter/adset-daily-table": { AdSetDailyTable: value => { tableProps = value; return null; } } });
   const detail = { adSet: { id: 11, name: "Set", status: "ACTIVE", budget: 123456, startDate: "2026-12-03", totalSpend: 987 }, campaign: { id: 41, name: "Parent", wlName: "Own WL", budget: 999999, totalSpend: 999999 }, dailyMetrics: [], totals: { spend: 987, costWithFee: 1036.35, clickFp: 10, cpcFp: 98.7 }, pagination: props.pagination, state: props.state };
-  const html = renderToStaticMarkup(React.createElement(AdSetDailyDetail, { detail, onChange() {} }));
+  const html = renderToStaticMarkup(React.createElement(AdSetDailyDetail, { detail, mode: props.mode, shopeeAccountId: props.shopeeAccountId, onChange() {} }));
+  assert.equal(tableProps.mode, props.mode); assert.equal(tableProps.shopeeAccountId, props.shopeeAccountId);
+  assert.equal(tableProps.campaignId, 41); assert.equal(tableProps.adSetId, 11);
   assert.equal(tableProps.totals, detail.totals, "all-history totals reach the footer without a page-local recomputation");
   const labels = [...html.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(m => m[1]);
   assert.deepEqual(labels, ["WL", "Budget", "Status", "Tanggal Mulai Tayang", "Total Spend", "Jenis konten", "Penempatan", "Umur", "Lokasi", "Gender"]);

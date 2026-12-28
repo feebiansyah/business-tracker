@@ -12,7 +12,7 @@ const adSets = [
   { id: 11, metaAdSetId: "set-11", campaignId: 41, name: "Set A", effectiveStatus: "ACTIVE", metaStatus: "ACTIVE", ads: [{ id: 1, name: "Ad A" }, { id: 2, name: "Ad B" }] },
   { id: 12, metaAdSetId: "set-12", campaignId: 41, name: "Set B", effectiveStatus: null, metaStatus: null, ads: [] },
 ];
-const missingRow = { id: 1, date: "2026-12-01", spend: null, costWithFee: null, commission: null, profit: null, profitPercent: null, clickFp: null, shopeeClicks: null, clickPercent: null, cpcFp: null, cpcShopee: null };
+const missingRow = { note: null, completed: false, id: 1, date: "2026-12-01", spend: null, costWithFee: null, commission: null, profit: null, profitPercent: null, clickFp: null, shopeeClicks: null, clickPercent: null, cpcFp: null, cpcShopee: null };
 
 function nodes(tree, predicate) {
   if (!tree || typeof tree !== "object") return [];
@@ -84,6 +84,8 @@ test("child list renders empty state, all Ad Sets and multiple Ads without assum
 
 test("Ad Set history preserves daily columns, explicit missing values, sticky scrolling and paginated controls", () => {
   const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", {
+    "@/app/shopee/[id]/filter/adset-actions": {},
+    "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
     "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
   });
@@ -101,7 +103,9 @@ test("Ad Set history preserves daily columns, explicit missing values, sticky sc
   assert.match(html, /overflow-auto/);
   assert.match(html, />TOTAL<\/td>/);
   assert.match(html, /Berikutnya/);
-  assert.doesNotMatch(html, /Tambahkan note|type="checkbox"|Belum Import|NaN|Infinity/);
+  assert.match(html, /Tambahkan note/);
+  assert.match(html, /type="checkbox"/);
+  assert.doesNotMatch(html, /Belum Import|NaN|Infinity/);
   const pager = nodes(tree, n => n.props?.onPageChange)[0];
   pager.props.onPageChange(2);
   assert.deepEqual(changes.at(-1), { page: 2 });
@@ -160,6 +164,8 @@ test("shared workspace batches hierarchy only for Campaign IDs on the current pa
 
 test("footer displays server all-history totals rather than recomputing from the current page", () => {
   const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", {
+    "@/app/shopee/[id]/filter/adset-actions": {},
+    "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
     "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
   });
@@ -169,11 +175,13 @@ test("footer displays server all-history totals rather than recomputing from the
   const last = footer([{ ...missingRow, spend: 900, costWithFee: 945, clickFp: 80 }]);
   assert.equal(first, last);
   const cells = [...first.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m => m[1].replace(/\u00a0/g, " "));
-  assert.deepEqual(cells, ["TOTAL", "Rp 1.000", "Rp 1.050", "—", "—", "—", "100", "—", "—", "Rp 10", "—"]);
+  assert.deepEqual(cells, ["TOTAL", "Rp 1.000", "Rp 1.050", "—", "—", "—", "100", "—", "—", "Rp 10", "—", "", ""]);
 });
 
 test("Shopee financial footer displays stored all-history metrics in the existing eleven columns", () => {
   const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", {
+    "@/app/shopee/[id]/filter/adset-actions": {},
+    "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
     "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
   });
@@ -181,5 +189,5 @@ test("Shopee financial footer displays stored all-history metrics in the existin
   const html = renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows: [missingRow], totals, pagination, state, onChange() {} }));
   const footer = html.match(/<tfoot[\s\S]*?<\/tfoot>/)[0];
   const cells = [...footer.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m => m[1].replace(/\u00a0/g, " "));
-  assert.deepEqual(cells, ["TOTAL", "Rp 100", "Rp 105", "Rp 210", "Rp 105", "100.00%", "10", "2", "20.00%", "Rp 10", "Rp 105"]);
+  assert.deepEqual(cells, ["TOTAL", "Rp 100", "Rp 105", "Rp 210", "Rp 105", "100.00%", "10", "2", "20.00%", "Rp 10", "Rp 105", "", ""]);
 });

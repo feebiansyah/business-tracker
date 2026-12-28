@@ -1,4 +1,4 @@
-export const adSetHistorySortKeys = ["date", "spend", "costWithFee", "clickFp", "cpcFp"] as const;
+export const adSetHistorySortKeys = ["date", "spend", "costWithFee", "clickFp", "cpcFp", "note", "completed"] as const;
 export type AdSetHistorySortKey = typeof adSetHistorySortKeys[number];
 export type AdSetHistoryParams = { sort: AdSetHistorySortKey; dir: "asc" | "desc"; page: number; pageSize: 25 | 50 | 100 };
 
