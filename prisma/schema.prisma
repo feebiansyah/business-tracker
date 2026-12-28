@@ -514,6 +514,8 @@ model CampaignDailyMetric {
   cpcFp        Decimal? @db.Decimal(20, 6)
   commission   Decimal? @db.Decimal(21, 5)
   shopeeClicks Int?
+  commissionSource String? @db.VarChar(32)
+  shopeeClicksSource String? @db.VarChar(32)
   note         String?  @db.Text
   completed    Boolean  @default(false)
   createdAt    DateTime @default(now())

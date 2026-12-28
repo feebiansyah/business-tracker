@@ -27,7 +27,7 @@ test("Ad Set table uses Barra table/header/footer/scroll styles and first eleven
   const { CampaignDailyTable } = reference("components/filter/campaign-daily-table.tsx", tableStubs);
   const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", tableStubs);
   const expected = renderToStaticMarkup(React.createElement(CampaignDailyTable, { ...props, rows: [row] }));
-  const actual = renderToStaticMarkup(React.createElement(AdSetDailyTable, { ...props, rows: [row], totals: { spend: 100, costWithFee: 105, clickFp: 10, cpcFp: 10 }, onChange() {} }));
+  const actual = renderToStaticMarkup(React.createElement(AdSetDailyTable, { ...props, rows: [row], totals: { commission: null, shopeeClicks: null, profit: null, profitPercent: null, clickPercent: null, cpcShopee: null, spend: 100, costWithFee: 105, clickFp: 10, cpcFp: 10 }, onChange() {} }));
   for (const tag of ["table", "thead", "tbody", "tfoot"]) {
     assert.equal(actual.match(new RegExp(`<${tag}\\b[^>]*class="([^"]*)"`))[1], expected.match(new RegExp(`<${tag}\\b[^>]*class="([^"]*)"`))[1], tag);
   }

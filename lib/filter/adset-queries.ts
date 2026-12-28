@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { campaignModes, type CampaignMode } from "@/lib/filter/campaign-modes";
 import { campaignModeWhere, type PageInfo } from "@/lib/filter/queries";
-import { parseAdSetHistoryParams, type AdSetHistoryParams } from "@/lib/filter/adset-history";
+import { adSetFinancials, parseAdSetHistoryParams, type AdSetHistoryParams } from "@/lib/filter/adset-history";
 
 export type CampaignAdSet = {
   id: number; metaAdSetId: string; campaignId: number; name: string;
@@ -18,7 +18,7 @@ export type AdSetDailyRow = {
   commission: number | null; shopeeClicks: number | null;
   profit: number | null; profitPercent: number | null; clickPercent: number | null; cpcShopee: number | null;
 };
-export type AdSetHistoryTotals = Pick<AdSetDailyRow, "spend" | "costWithFee" | "clickFp" | "cpcFp">;
+export type AdSetHistoryTotals = Omit<AdSetDailyRow, "id" | "date">;
 export type AdSetHistoryDetail = {
   adSet: { id: number; metaAdSetId: string; name: string; status: string | null; budget: number | null; startDate: string | null; totalSpend: number | null };
   campaign: { id: number; name: string; wlName: string };
@@ -62,7 +62,7 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
   const where = { adSetId, adSet: scope };
   const [total, spendAggregate] = await Promise.all([
     prisma.adSetDailyMetric.count({ where }),
-    prisma.adSetDailyMetric.aggregate({ where, _sum: { spend: true, clickFp: true }, _count: { spend: true, clickFp: true } }),
+    prisma.adSetDailyMetric.aggregate({ where, _sum: { spend: true, clickFp: true, commission: true, shopeeClicks: true }, _count: { spend: true, clickFp: true, commission: true, shopeeClicks: true } }),
   ]);
   const pageCount = Math.max(1, Math.ceil(total / state.pageSize));
   const page = Math.min(state.page, pageCount);
@@ -79,6 +79,8 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
   });
   const totalSpend = total > 0 && spendAggregate._count.spend === total && spendAggregate._sum.spend !== null ? Number(spendAggregate._sum.spend) : null;
   const totalClickFp = total > 0 && spendAggregate._count.clickFp === total ? spendAggregate._sum.clickFp : null;
+  const totalCommission = total > 0 && spendAggregate._count.commission === total && spendAggregate._sum.commission !== null ? Number(spendAggregate._sum.commission) : null;
+  const totalShopeeClicks = total > 0 && spendAggregate._count.shopeeClicks === total ? spendAggregate._sum.shopeeClicks : null;
   return {
     adSet: { id: adSet.id, metaAdSetId: adSet.metaAdSetId, name: adSet.name, status: adSet.effectiveStatus ?? adSet.metaStatus,
       budget: adSet.dailyBudget === null ? null : Number(adSet.dailyBudget), startDate: adSet.startTime?.toISOString().slice(0, 10) ?? null,
@@ -86,13 +88,14 @@ export async function getAdSetHistory(shopeeAccountId: number, mode: CampaignMod
     campaign: { id: adSet.campaign.id, name: adSet.campaign.name, wlName: adSet.campaign.metaAccount.name },
     dailyMetrics: rows.map(row => {
       const spend = row.spend === null ? null : Number(row.spend);
-      // Stage 3 has no Shopee attribution. Never borrow Campaign data or infer zero.
-      return { id: row.id, date: row.date.toISOString().slice(0, 10), spend, costWithFee: spend === null ? null : spend * 1.05,
-        clickFp: row.clickFp, cpcFp: row.cpcFp === null ? null : Number(row.cpcFp), commission: null, shopeeClicks: null,
-        profit: null, profitPercent: null, clickPercent: null, cpcShopee: null };
+      const commission = row.commission === null ? null : Number(row.commission);
+      return { id: row.id, date: row.date.toISOString().slice(0, 10), spend,
+        clickFp: row.clickFp, cpcFp: row.cpcFp === null ? null : Number(row.cpcFp), commission, shopeeClicks: row.shopeeClicks,
+        ...adSetFinancials(spend, commission, row.clickFp, row.shopeeClicks) };
     }),
-    totals: { spend: totalSpend, costWithFee: totalSpend === null ? null : totalSpend * 1.05,
-      clickFp: totalClickFp, cpcFp: totalSpend === null || !totalClickFp ? null : totalSpend / totalClickFp },
+    totals: { spend: totalSpend, commission: totalCommission, shopeeClicks: totalShopeeClicks,
+      clickFp: totalClickFp, cpcFp: totalSpend === null || !totalClickFp ? null : totalSpend / totalClickFp,
+      ...adSetFinancials(totalSpend, totalCommission, totalClickFp, totalShopeeClicks) },
     pagination: { total, page, pageCount, pageSize: state.pageSize }, state: { ...state, page },
   };
 }

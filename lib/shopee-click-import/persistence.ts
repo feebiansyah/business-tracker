@@ -22,9 +22,9 @@ export async function upsertClickChunks(tx: Pick<ImportTransaction, "$executeRaw
   for (const chunk of chunks(rows, CLICK_CHUNK_SIZE)) { assertClickOnlyUpdateColumns(clickDuplicateUpdateColumns); await tx.$executeRaw(buildClickUpsertQuery(chunk)); }
 }
 
-export async function persistClickImportInTransaction(tx: ImportTransaction, input: PersistClickInput): Promise<ClickImportReceipt> {
+export async function persistClickImportInTransaction(tx: ImportTransaction, input: PersistClickInput, writeMetrics: (tx: ImportTransaction, rows: readonly MatchedClick[]) => Promise<void> = upsertClickChunks): Promise<ClickImportReceipt> {
   const history = await tx.shopeeClickImport.create({ data: { shopeeAccountId: input.shopeeAccountId, originalFilename: input.originalFilename, fileSha256: input.fileSha256, dateFrom: new Date(`${input.dateFrom}T00:00:00.000Z`), dateTo: new Date(`${input.dateTo}T00:00:00.000Z`), csvRowCount: input.csvRowCount, processedRowCount: input.processedRowCount, ignoredRowCount: input.ignoredRowCount, groupCount: input.groupCount, matchedCount: input.matched.length, unmatchedCount: input.unmatched.length, matchedClicks: input.matchedClicks, unmatchedClicks: input.unmatchedClicks } });
-  await upsertClickChunks(tx, input.matched);
+  await writeMetrics(tx, input.matched);
   for (const chunk of chunks(input.unmatched, CLICK_CHUNK_SIZE)) await tx.shopeeClickImportUnmatched.createMany({ data: chunk.map((row) => ({ importId: history.id, date: new Date(`${row.date}T00:00:00.000Z`), tagLink2: row.tagLink2, clickCount: row.clickCount, reason: row.reason })) });
   return { importId: history.id, matchedCount: input.matched.length, unmatchedCount: input.unmatched.length, matchedClicks: input.matchedClicks, unmatchedClicks: input.unmatchedClicks, createdAt: history.createdAt.toISOString() };
 }

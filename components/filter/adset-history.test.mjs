@@ -7,7 +7,7 @@ import { loadTs } from "../../lib/filter/sync-baseline.test.mjs";
 const require = createRequire(import.meta.url), React = require("react"), { renderToStaticMarkup } = require("react-dom/server");
 const pagination = { page: 1, pageCount: 3, pageSize: 25, total: 61 };
 const state = { sort: "date", dir: "asc", page: 1, pageSize: 25 };
-const unknownTotals = { spend: null, costWithFee: null, clickFp: null, cpcFp: null };
+const unknownTotals = { commission: null, shopeeClicks: null, profit: null, profitPercent: null, clickPercent: null, cpcShopee: null, spend: null, costWithFee: null, clickFp: null, cpcFp: null };
 const adSets = [
   { id: 11, metaAdSetId: "set-11", campaignId: 41, name: "Set A", effectiveStatus: "ACTIVE", metaStatus: "ACTIVE", ads: [{ id: 1, name: "Ad A" }, { id: 2, name: "Ad B" }] },
   { id: 12, metaAdSetId: "set-12", campaignId: 41, name: "Set B", effectiveStatus: null, metaStatus: null, ads: [] },
@@ -163,11 +163,23 @@ test("footer displays server all-history totals rather than recomputing from the
     "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
     "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
   });
-  const totals = { spend: 1000, costWithFee: 1050, clickFp: 100, cpcFp: 10 };
+  const totals = { commission: null, shopeeClicks: null, profit: null, profitPercent: null, clickPercent: null, cpcShopee: null, spend: 1000, costWithFee: 1050, clickFp: 100, cpcFp: 10 };
   const footer = rows => renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows, totals, pagination, state, onChange() {} })).match(/<tfoot[\s\S]*?<\/tfoot>/)[0];
   const first = footer([{ ...missingRow, spend: 100, costWithFee: 105, clickFp: 20 }]);
   const last = footer([{ ...missingRow, spend: 900, costWithFee: 945, clickFp: 80 }]);
   assert.equal(first, last);
   const cells = [...first.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m => m[1].replace(/\u00a0/g, " "));
   assert.deepEqual(cells, ["TOTAL", "Rp 1.000", "Rp 1.050", "—", "—", "—", "100", "—", "—", "Rp 10", "—"]);
+});
+
+test("Shopee financial footer displays stored all-history metrics in the existing eleven columns", () => {
+  const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", {
+    "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
+    "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
+  });
+  const totals = { spend: 100, costWithFee: 105, commission: 210, profit: 105, profitPercent: 100, clickFp: 10, shopeeClicks: 2, clickPercent: 20, cpcFp: 10, cpcShopee: 105 };
+  const html = renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows: [missingRow], totals, pagination, state, onChange() {} }));
+  const footer = html.match(/<tfoot[\s\S]*?<\/tfoot>/)[0];
+  const cells = [...footer.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m => m[1].replace(/\u00a0/g, " "));
+  assert.deepEqual(cells, ["TOTAL", "Rp 100", "Rp 105", "Rp 210", "Rp 105", "100.00%", "10", "2", "20.00%", "Rp 10", "Rp 105"]);
 });

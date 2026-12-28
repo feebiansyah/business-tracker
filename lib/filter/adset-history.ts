@@ -16,3 +16,12 @@ export function withAdSetHistoryChange(current: AdSetHistoryParams, change: Part
   const reset = ["sort", "dir", "pageSize"].some(key => key in change);
   return parseAdSetHistoryParams({ ...current, ...change, page: reset ? 1 : change.page ?? current.page });
 }
+import { calculateFinancialMetrics } from "./metrics.ts";
+
+export function adSetFinancials(spend: number | null, commission: number | null, clickFp: number | null, shopeeClicks: number | null) {
+  // The existing helper's click ratios are independent of spend. Guard every
+  // spend-dependent output so its numeric placeholder never becomes source data.
+  const values = calculateFinancialMetrics(spend ?? 0, commission, clickFp, shopeeClicks);
+  return { ...values, costWithFee: spend === null ? null : values.costWithFee,
+    profit: spend === null ? null : values.profit, profitPercent: spend === null ? null : values.profitPercent };
+}
