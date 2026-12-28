@@ -7,6 +7,7 @@ import { loadTs } from "../../lib/filter/sync-baseline.test.mjs";
 const require = createRequire(import.meta.url), React = require("react"), { renderToStaticMarkup } = require("react-dom/server");
 const pagination = { page: 1, pageCount: 3, pageSize: 25, total: 61 };
 const state = { sort: "date", dir: "asc", page: 1, pageSize: 25 };
+const unknownTotals = { spend: null, costWithFee: null, clickFp: null, cpcFp: null };
 const adSets = [
   { id: 11, metaAdSetId: "set-11", campaignId: 41, name: "Set A", effectiveStatus: "ACTIVE", metaStatus: "ACTIVE", ads: [{ id: 1, name: "Ad A" }, { id: 2, name: "Ad B" }] },
   { id: 12, metaAdSetId: "set-12", campaignId: 41, name: "Set B", effectiveStatus: null, metaStatus: null, ads: [] },
@@ -61,7 +62,7 @@ test("Campaign click toggles child list in every mode; separate Campaign history
     tree = render();
     const campaignModal = nodes(tree, n => n.props?.campaignId === 41 && n.props?.campaignName === "Campaign" && n.props?.onReviewed)[0];
     assert(campaignModal);
-    assert.equal(campaignModal.props.includeMetaSettings, false, "opening legacy Campaign history must not automatically read Meta");
+    assert.equal(campaignModal.props.includeMetaSettings, undefined, "legacy Campaign history must use the existing default Meta settings reader");
     toggle.props.onClick();
     assert.equal(nodes(render(), n => n.props?.adSets === adSets).length, 0);
   }
@@ -88,7 +89,7 @@ test("Ad Set history preserves daily columns, explicit missing values, sticky sc
   });
   const changes = [];
   const rows = [missingRow, { ...missingRow, id: 2, date: "2026-12-02", spend: 0, costWithFee: 0, clickFp: 0, cpcFp: 0 }];
-  const tree = AdSetDailyTable({ rows, pagination, state, onChange: change => changes.push(change) });
+  const tree = AdSetDailyTable({ rows, totals: unknownTotals, pagination, state, onChange: change => changes.push(change) });
   const html = renderToStaticMarkup(tree);
   const body = html.split("<tbody")[1].split("</tbody>")[0];
   assert.equal((body.match(/<tr/g) ?? []).length, 2);
@@ -106,20 +107,20 @@ test("Ad Set history preserves daily columns, explicit missing values, sticky sc
   assert.deepEqual(changes.at(-1), { page: 2 });
   pager.props.onPageSizeChange(50);
   assert.deepEqual(changes.at(-1), { pageSize: 50 });
-  const empty = renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows: [], pagination: { ...pagination, total: 0, pageCount: 1 }, state, onChange() {} }));
+  const empty = renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows: [], totals: unknownTotals, pagination: { ...pagination, total: 0, pageCount: 1 }, state, onChange() {} }));
   assert.match(empty, /Belum ada histori harian Ad Set/);
   assert.match(empty, /<tfoot/);
   assert.doesNotMatch(empty, /Rp(?:&#x27;|\u00a0| )0/);
 });
 
 test("Ad Set read path contains no Meta calls, Campaign fallback or manual-note mutation", async () => {
-  for (const file of ["components/filter/adset-history-modal.tsx", "components/filter/adset-daily-table.tsx", "components/filter/campaign-adset-list.tsx", "app/shopee/[id]/filter/adset-actions.ts", "lib/filter/adset-queries.ts"]) {
+  for (const file of ["components/filter/adset-history-modal.tsx", "components/filter/adset-daily-detail.tsx", "components/filter/adset-daily-table.tsx", "components/filter/campaign-adset-list.tsx", "app/shopee/[id]/filter/adset-actions.ts", "lib/filter/adset-queries.ts"]) {
     const source = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /MetaApiClient|syncFilterAction|runMetaSyncBatch|updateDailyMetricManualAction|CampaignDailyMetric|campaignDailyMetric/);
   }
 });
 
-test("legacy Campaign modal can keep Note/completed detail without mounting the automatic Meta reader", () => {
+test("legacy Campaign modal retains Note/completed detail and the existing Meta reader by default", () => {
   let metaReads = 0, detailProps;
   const { CampaignHistoryModal } = loadTs("components/filter/campaign-history-modal.tsx", {
     react: { ...React, useState: initial => [initial === null ? { campaign: { id: 41 }, dailyMetrics: [] } : initial, () => {}], useRef: initial => ({ current: initial }), useEffect: () => {} },
@@ -155,4 +156,18 @@ test("shared workspace batches hierarchy only for Campaign IDs on the current pa
   assert.deepEqual(events[1], [7, "off-fix", 2]);
   assert.deepEqual(events[2], [7, "off-fix", [41, 42]]);
   assert.equal(nodes(tree, node => node.props?.adSetsByCampaign)[0].props.adSetsByCampaign, hierarchy);
+});
+
+test("footer displays server all-history totals rather than recomputing from the current page", () => {
+  const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", {
+    "@/components/filter/sortable-header": loadTs("components/filter/sortable-header.tsx"),
+    "@/components/filter/table-pagination": loadTs("components/filter/table-pagination.tsx"),
+  });
+  const totals = { spend: 1000, costWithFee: 1050, clickFp: 100, cpcFp: 10 };
+  const footer = rows => renderToStaticMarkup(React.createElement(AdSetDailyTable, { rows, totals, pagination, state, onChange() {} })).match(/<tfoot[\s\S]*?<\/tfoot>/)[0];
+  const first = footer([{ ...missingRow, spend: 100, costWithFee: 105, clickFp: 20 }]);
+  const last = footer([{ ...missingRow, spend: 900, costWithFee: 945, clickFp: 80 }]);
+  assert.equal(first, last);
+  const cells = [...first.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m => m[1].replace(/\u00a0/g, " "));
+  assert.deepEqual(cells, ["TOTAL", "Rp 1.000", "Rp 1.050", "—", "—", "—", "100", "—", "—", "Rp 10", "—"]);
 });

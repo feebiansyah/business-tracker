@@ -3,6 +3,7 @@ import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { Script } from "node:vm";
+import { readFileSync } from "node:fs";
 import { loadTs } from "../../lib/filter/sync-baseline.test.mjs";
 
 const require = createRequire(import.meta.url), React = require("react"), ts = require("typescript"), { renderToStaticMarkup } = require("react-dom/server");
@@ -26,7 +27,7 @@ test("Ad Set table uses Barra table/header/footer/scroll styles and first eleven
   const { CampaignDailyTable } = reference("components/filter/campaign-daily-table.tsx", tableStubs);
   const { AdSetDailyTable } = loadTs("components/filter/adset-daily-table.tsx", tableStubs);
   const expected = renderToStaticMarkup(React.createElement(CampaignDailyTable, { ...props, rows: [row] }));
-  const actual = renderToStaticMarkup(React.createElement(AdSetDailyTable, { ...props, rows: [row], onChange() {} }));
+  const actual = renderToStaticMarkup(React.createElement(AdSetDailyTable, { ...props, rows: [row], totals: { spend: 100, costWithFee: 105, clickFp: 10, cpcFp: 10 }, onChange() {} }));
   for (const tag of ["table", "thead", "tbody", "tfoot"]) {
     assert.equal(actual.match(new RegExp(`<${tag}\\b[^>]*class="([^"]*)"`))[1], expected.match(new RegExp(`<${tag}\\b[^>]*class="([^"]*)"`))[1], tag);
   }
@@ -39,9 +40,11 @@ test("Ad Set table uses Barra table/header/footer/scroll styles and first eleven
 });
 
 test("Ad Set detail renders both Barra summary rows, with only Ad Set values and unavailable metadata", () => {
-  const { AdSetDailyDetail } = loadTs("components/filter/adset-daily-detail.tsx", { "@/components/filter/adset-daily-table": { AdSetDailyTable: () => null } });
-  const detail = { adSet: { id: 11, name: "Set", status: "ACTIVE", budget: 123456, startDate: "2026-12-03", totalSpend: 987 }, campaign: { id: 41, name: "Parent", wlName: "Own WL", budget: 999999, totalSpend: 999999 }, dailyMetrics: [], pagination: props.pagination, state: props.state };
+  let tableProps;
+  const { AdSetDailyDetail } = loadTs("components/filter/adset-daily-detail.tsx", { "@/components/filter/adset-daily-table": { AdSetDailyTable: value => { tableProps = value; return null; } } });
+  const detail = { adSet: { id: 11, name: "Set", status: "ACTIVE", budget: 123456, startDate: "2026-12-03", totalSpend: 987 }, campaign: { id: 41, name: "Parent", wlName: "Own WL", budget: 999999, totalSpend: 999999 }, dailyMetrics: [], totals: { spend: 987, costWithFee: 1036.35, clickFp: 10, cpcFp: 98.7 }, pagination: props.pagination, state: props.state };
   const html = renderToStaticMarkup(React.createElement(AdSetDailyDetail, { detail, onChange() {} }));
+  assert.equal(tableProps.totals, detail.totals, "all-history totals reach the footer without a page-local recomputation");
   const labels = [...html.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map(m => m[1]);
   assert.deepEqual(labels, ["WL", "Budget", "Status", "Tanggal Mulai Tayang", "Total Spend", "Jenis konten", "Penempatan", "Umur", "Lokasi", "Gender"]);
   assert.match(html, /Own WL/); assert.match(html, /123.456/); assert.match(html, /2026-12-03/); assert.match(html, /987/);
@@ -70,8 +73,10 @@ test("existing compact Meta information renders exactly as Barra, without alteri
   assert.equal(renderToStaticMarkup(React.createElement(current, { ...props, compact: true })), expected);
 });
 
-test("Campaign dropdown, legacy note/completed, review and Meta read source stay unchanged from Catalog Novia base", () => {
-  for (const file of ["components/filter/filter-table.tsx", "components/filter/campaign-adset-list.tsx", "components/filter/campaign-history-modal.tsx", "components/filter/campaign-daily-table.tsx", "lib/filter/campaign-review.ts", "lib/filter/metrics.ts", "app/shopee/[id]/filter/actions.ts", "app/shopee/[id]/filter/meta-settings-actions.ts"]) {
+test("Campaign dropdown only restores the default settings reader; note/completed, review and Meta read source stay unchanged", () => {
+  const expectedTable = execFileSync("git", ["show", `${base}:components/filter/filter-table.tsx`], { encoding: "utf8" }).replace("includeMetaSettings={false} ", "");
+  assert.equal(readFileSync(new URL("./filter-table.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), expectedTable);
+  for (const file of ["components/filter/campaign-adset-list.tsx", "components/filter/campaign-history-modal.tsx", "components/filter/campaign-daily-table.tsx", "lib/filter/campaign-review.ts", "lib/filter/metrics.ts", "app/shopee/[id]/filter/actions.ts", "app/shopee/[id]/filter/meta-settings-actions.ts"]) {
     assert.equal(execFileSync("git", ["diff", base, "--", file], { encoding: "utf8" }), "", file);
   }
 });

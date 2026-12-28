@@ -11,6 +11,6 @@ export function AdSetDailyDetail({ detail, onChange }: { detail: AdSetHistoryDet
   return <div className="flex min-h-0 flex-1 flex-col min-w-0">
     <HistorySummary items={header} compact />
     <HistoryMetaSummary items={metadata} />
-    <AdSetDailyTable rows={detail.dailyMetrics} pagination={detail.pagination} state={detail.state} onChange={onChange} />
+    <AdSetDailyTable rows={detail.dailyMetrics} totals={detail.totals} pagination={detail.pagination} state={detail.state} onChange={onChange} />
   </div>;
 }
