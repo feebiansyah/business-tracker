@@ -17,7 +17,7 @@ export type CampaignMetadataInput = {
   budgetSource: BudgetSource;
 };
 
-export async function upsertCampaignMetadata(input: CampaignMetadataInput, db: Pick<Prisma.TransactionClient, "campaign"> = prisma) {
+export async function upsertCampaignMetadata(input: CampaignMetadataInput, db: Pick<Prisma.TransactionClient, "campaign"> = prisma, options: { createOnly?: boolean } = {}) {
   const metadata = {
     name: input.name,
     metaAccountId: input.metaAccountId,
@@ -30,7 +30,7 @@ export async function upsertCampaignMetadata(input: CampaignMetadataInput, db: P
   return db.campaign.upsert({
     where: { metaCampaignId: input.metaCampaignId },
     create: { metaCampaignId: input.metaCampaignId, ...metadata, firstDeliveryEligible: true },
-    update: metadata,
+    update: options.createOnly ? {} : metadata,
   });
 }
 

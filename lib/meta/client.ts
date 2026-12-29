@@ -8,7 +8,7 @@ import type { MetaAccountDailySpend, MetaAdAccount, MetaAdSet, MetaBusiness, Met
 type MetaPage<T> = {
   data?: T[];
   paging?: { cursors?: { after?: string } };
-  error?: { message?: string; code?: number };
+  error?: { message?: string; code?: number; error_subcode?: number };
 };
 
 export type MetaSyncReadKind = "campaigns" | "adSets" | "ads" | "adSetInsights" | "spend" | "insights";
@@ -30,7 +30,7 @@ function sleep(milliseconds: number) {
 }
 
 export class MetaApiError extends Error {
-  constructor(message: string, readonly code?: number) {
+  constructor(message: string, readonly code?: number, readonly subcode?: number) {
     super(message);
     this.name = "MetaApiError";
   }
@@ -128,6 +128,14 @@ export class MetaGraphClient {
     return await this.fetchSyncPage<never>(url, options) as unknown as MetaAdSet & { account_id?: string };
   }
 
+  async getSyncCampaignMetadata(metaCampaignId: string, options: MetaSyncReadOptions): Promise<MetaCampaign & { account_id?: string }> {
+    if (!/^\d{1,100}$/.test(metaCampaignId)) throw new MetaApiError("Identitas Campaign pemulihan tidak valid.");
+    const url = new URL(`${this.baseUrl}/${metaCampaignId}`);
+    url.searchParams.set("fields", [...campaignsRequest(metaCampaignId).fields, "account_id"].join(","));
+    if (this.appSecretProof) url.searchParams.set("appsecret_proof", this.appSecretProof);
+    return await this.fetchSyncPage<never>(url, options) as unknown as MetaCampaign & { account_id?: string };
+  }
+
   async getSyncPage<T>(kind: MetaSyncReadKind, accountId: string, range: MetaInsightRange | undefined, options: MetaSyncReadOptions): Promise<{ data: T[]; after?: string }> {
     if ((kind === "spend" || kind === "insights" || kind === "adSetInsights") && !range) throw new MetaApiError("Rentang Sync Meta tidak valid.");
     const request: { path: string; fields: string[]; params?: Record<string,string> } = kind === "campaigns" ? campaignsRequest(accountId) : kind === "adSets" ? adSetsRequest(accountId) : kind === "ads" ? adsRequest(accountId) : kind === "adSetInsights" ? adSetInsightsRequest(accountId,range!) : kind === "spend" ? accountDailySpendRequest(accountId,range!) : campaignInsightsRequest(accountId,range!);
@@ -187,7 +195,7 @@ export class MetaGraphClient {
           });
           continue;
         }
-        throw new MetaApiError(`${this.redactSecrets(payload.error?.message ?? `Request Meta gagal dengan HTTP ${response.status}`)}${Number.isFinite(errorCode) ? ` (kode ${errorCode})` : ""}`,Number.isFinite(errorCode) ? errorCode : undefined);
+        throw new MetaApiError(`${this.redactSecrets(payload.error?.message ?? `Request Meta gagal dengan HTTP ${response.status}`)}${Number.isFinite(errorCode) ? ` (kode ${errorCode})` : ""}`,Number.isFinite(errorCode) ? errorCode : undefined,Number.isSafeInteger(payload.error?.error_subcode) ? payload.error!.error_subcode : undefined);
       }
       throw new MetaApiError("Meta Graph API gagal setelah batas retry tercapai.");
     } finally {
