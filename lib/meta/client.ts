@@ -140,7 +140,7 @@ export class MetaGraphClient {
       if (part.code === 429 && !Number.isSafeInteger((node.error as { code?: number } | undefined)?.code)) node.error = { code: 4 };
       if ((part.code! < 200 || part.code! >= 300) && !node.error) throw new MetaApiError("Pembacaan batch metadata gagal.");
       if (Array.isArray(part.headers)) {
-        this.readUsageHeaders(new Headers(part.headers.map(header => [header.name, header.value])));
+        this.readUsageHeaders(new Headers(part.headers.map((header): [string, string] => [header.name, header.value])));
         highestUsage = Math.max(highestUsage, this.usagePercent);
       }
       nodes[ids[i]] = node;
