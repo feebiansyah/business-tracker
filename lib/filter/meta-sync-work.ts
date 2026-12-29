@@ -6,6 +6,7 @@ import type { CampaignMetadataInput } from "./persistence";
 import type { MetaSyncPhase } from "./meta-sync-state";
 import type { AdSetHistoryPlan } from "./adset-sync";
 import type { MetaAd } from "@/lib/meta/types";
+import type { RecoveryBudget, RecoveryJob } from "./meta-bounded-recovery";
 
 export const syncDate = (value: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(value);
 export function inactiveThroughDate(today: string) {
@@ -23,8 +24,10 @@ export type SyncCursor = {
   adSetHistory?: AdSetHistoryPlan;
   adSetFinalizing?: boolean;
   adSetCoverageOffset?: number;
+  recoveryBudget?: RecoveryBudget;
+  recovery?: RecoveryJob;
 };
-export type MetaSyncWorkUnit = { kind: "STATUS" | "METADATA" | "HIERARCHY" | "DONE" | "ADVANCE" } | { kind: "ACCOUNT_SPEND" | "CAMPAIGN_INSIGHTS"; range: { since: string; until: string }; campaignIds?: number[] } | { kind: "ADSET_INSIGHTS"; range: { since: string; until: string }; adSetIds: number[] };
+export type MetaSyncWorkUnit = { kind: "STATUS" | "METADATA" | "HIERARCHY" | "RECOVERY" | "DONE" | "ADVANCE" } | { kind: "ACCOUNT_SPEND" | "CAMPAIGN_INSIGHTS"; range: { since: string; until: string }; campaignIds?: number[] } | { kind: "ADSET_INSIGHTS"; range: { since: string; until: string }; adSetIds: number[] };
 
 export function campaignSyncMetadata(campaign: MetaCampaign, adSets: MetaAdSet[], metaAccountId: number): CampaignMetadataInput {
   const budget = resolveEffectiveDailyBudget(campaign, adSets);
@@ -48,6 +51,7 @@ export function buildMetaSyncCoverage(input: { inactive: boolean; spendCheckpoin
 
 export function planNextMetaSyncUnit(progress: { phase: string; cursor: SyncCursor }): MetaSyncWorkUnit {
   if (progress.phase === "ADSET_INSIGHTS") {
+    if (progress.cursor.recovery) return { kind: "RECOVERY" };
     const range = progress.cursor.adSetHistory?.ranges[progress.cursor.rangeIndex ?? 0];
     return range ? { kind: "ADSET_INSIGHTS", range: { since: range.since, until: range.until }, adSetIds: range.adSetIds } : { kind: "ADVANCE" };
   }

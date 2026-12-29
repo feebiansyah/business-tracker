@@ -119,7 +119,19 @@ export class MetaGraphClient {
     return typeof status === "number" ? status : undefined;
   }
 
-  // One-node recovery only; shares all Sync deadlines, usage and rate-limit handling.
+  // Homogeneous multi-ID GET; shares Sync deadlines, retries and usage handling.
+  async getSyncMetadataBatch(kind: "adSets" | "campaigns", ids: string[], options: MetaSyncReadOptions): Promise<Record<string, unknown>> {
+    if (!["adSets", "campaigns"].includes(kind) || !ids.length || ids.length > 10 || new Set(ids).size !== ids.length || ids.some(id => !/^\d{1,100}$/.test(id))) throw new MetaApiError("Batch metadata pemulihan tidak valid.");
+    const url = new URL(`${this.baseUrl}/`);
+    url.searchParams.set("ids", ids.join(","));
+    url.searchParams.set("fields", [...(kind === "adSets" ? adSetsRequest(ids[0]) : campaignsRequest(ids[0])).fields, "account_id"].join(","));
+    if (this.appSecretProof) url.searchParams.set("appsecret_proof", this.appSecretProof);
+    const payload = await this.fetchSyncPage<never>(url, options) as unknown;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).some(id => !ids.includes(id))) throw new MetaApiError("Respons batch metadata tidak valid.");
+    return payload as Record<string, unknown>;
+  }
+
+  // Direct-node reads retained for existing callers.
   async getSyncAdSetMetadata(metaAdSetId: string, options: MetaSyncReadOptions): Promise<MetaAdSet & { account_id?: string }> {
     if (!/^\d{1,100}$/.test(metaAdSetId)) throw new MetaApiError("Identitas Ad Set pemulihan tidak valid.");
     const url = new URL(`${this.baseUrl}/${metaAdSetId}`);

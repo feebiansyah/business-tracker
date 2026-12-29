@@ -1,6 +1,6 @@
 import { AdSetHierarchyIncompleteError } from "./adset-sync";
 
-export type RecoveryStage = "INSIGHT_IDENTITY" | "ADSET_LOOKUP" | "ADSET_IDENTITY" | "PARENT_LOOKUP" | "PARENT_IDENTITY" | "PARENT_METADATA" | "PARENT_OWNERSHIP" | "WL_OWNERSHIP" | "PARENT_PERSISTENCE" | "ADSET_PERSISTENCE";
+export type RecoveryStage = "RECOVERY_LIMIT" | "RECOVERY_SNAPSHOT" | "INSIGHT_IDENTITY" | "ADSET_LOOKUP" | "ADSET_IDENTITY" | "PARENT_LOOKUP" | "PARENT_IDENTITY" | "PARENT_METADATA" | "PARENT_OWNERSHIP" | "WL_OWNERSHIP" | "PARENT_PERSISTENCE" | "ADSET_PERSISTENCE";
 
 // Persist only fixed stage names, safe identities and numeric API codes. Never
 // copy provider/database messages, URLs, tokens or SQL into progress errors.

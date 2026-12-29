@@ -10,7 +10,7 @@ import { persistInsightChunk, retryMetaSyncTransaction, upsertCampaignMetadata }
 import { resolveEffectiveDailyBudget } from "./rules";
 import { upsertCampaignDailyBudgetSnapshot } from "@/lib/dashboard/budget-snapshots";
 import { persistMetaAccountDailySpend } from "@/lib/dashboard/account-spend";
-import { MetaHierarchyRecoveryError, type RecoveryStage } from "./meta-hierarchy-recovery";
+import { beginHierarchyRecovery, recoverHierarchyUnit } from "./meta-bounded-recovery";
 import { AdSetHierarchyIncompleteError, persistAdMetadata, persistAdSetMetadata, persistAdSetInsightPage, planAdSetHistory, readAdParents, readAdSetScope } from "./adset-sync";
 
 export type MetaSyncBatchResult = { progress: MetaSyncProgress; shouldContinue: boolean; blocked: boolean; paused: boolean };
@@ -204,6 +204,8 @@ export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(
           await save(tx,"ADSET_INSIGHTS",{ inactive: cursor.inactive, adSetHistory, rangeIndex: 0 });
         });
       }
+    } else if (unit.kind === "RECOVERY") {
+      await recoverHierarchyUnit({ cursor, wlId: wl.id, shopeeAccountId, accountId: current.accountId, targetDate: syncDate(run.targetDate), client, options, transaction, save: (tx, next) => save(tx, "ADSET_INSIGHTS", next) });
     } else if (unit.kind === "ADSET_INSIGHTS") {
       const range = { ...unit.range, adSetIds: unit.adSetIds }, scope = cursor.adSetHistory!.adSets;
       if (cursor.adSetFinalizing) {
@@ -223,42 +225,8 @@ export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(
         const known = new Set(scope.map(row => row.metaAdSetId));
         const missing = page.data.find(row => !known.has(row.adset_id));
         if (missing) {
-          // Never expand this run's immutable snapshot. A verified node is stored
-          // for a subsequent run, while this WL remains visibly incomplete.
-          const incomplete = new AdSetHierarchyIncompleteError(missing.adset_id);
-          const failure = (stage: RecoveryStage, error?: unknown) => new MetaHierarchyRecoveryError(stage,missing.adset_id,missing.campaign_id,error);
-          const matching = page.data.filter(row => row.adset_id === missing.adset_id);
-          if (matching.some(row => row.campaign_id !== missing.campaign_id || !/^\d{4}-\d{2}-\d{2}$/.test(row.date_start) || !Number.isFinite(Date.parse(row.date_start)) || row.date_start < range.since || row.date_start > range.until || row.date_stop !== row.date_start)) throw failure("INSIGHT_IDENTITY");
-          let recovered: MetaAdSet & { account_id?: string };
-          try { recovered = await client.getSyncAdSetMetadata(missing.adset_id,options); }
-          catch (error) { if (error instanceof MetaSyncPauseError || isRateLimit(error)) throw error; throw failure("ADSET_LOOKUP",error); }
-          if (!recovered || recovered.id !== missing.adset_id || recovered.account_id !== current.accountId.replace(/^act_/, "") || recovered.campaign_id !== missing.campaign_id) throw failure("ADSET_IDENTITY");
-          const priorParent = await prisma.campaign.findUnique({ where: { metaCampaignId: recovered.campaign_id }, select: { id: true, metaAccountId: true } });
-          if (priorParent && priorParent.metaAccountId !== wl.id) throw failure("PARENT_OWNERSHIP");
-          let recoveredParent: (MetaCampaign & { account_id?: string }) | undefined;
-          if (!priorParent) {
-            try { recoveredParent = await client.getSyncCampaignMetadata(recovered.campaign_id,options); }
-            catch (error) { if (error instanceof MetaSyncPauseError || isRateLimit(error)) throw error; throw failure("PARENT_LOOKUP",error); }
-            if (!recoveredParent || recoveredParent.id !== recovered.campaign_id || recoveredParent.account_id !== current.accountId.replace(/^act_/, "")) throw failure("PARENT_IDENTITY");
-            if (typeof recoveredParent.name !== "string" || !recoveredParent.name.trim() || (recoveredParent.start_time !== undefined && (typeof recoveredParent.start_time !== "string" || !Number.isFinite(Date.parse(recoveredParent.start_time)))) || [recoveredParent.daily_budget,recoveredParent.lifetime_budget].some(value => value !== undefined && (typeof value !== "string" || !/^\d+(\.\d+)?$/.test(value) || Number(value) >= 1e16))) throw failure("PARENT_METADATA");
-          }
-          if (current.position < summary.wlTotal-1) await client.waitBetweenAccounts();
-          await transaction(async tx => {
-            const owned = await tx.metaAccount.findFirst({ where: { id: wl.id, shopeeAccountId, accountId: current.accountId }, select: { id: true } });
-            if (!owned) throw failure("WL_OWNERSHIP");
-            let parent = await tx.campaign.findUnique({ where: { metaCampaignId: recovered.campaign_id }, select: { id: true, metaAccountId: true } });
-            if (parent && parent.metaAccountId !== wl.id) throw failure("PARENT_OWNERSHIP");
-            if (!parent) {
-              if (!recoveredParent) throw failure("PARENT_LOOKUP");
-              try { parent = await upsertCampaignMetadata(campaignSyncMetadata(recoveredParent,[],wl.id),tx,{ createOnly: true }); }
-              catch (error) { if ((error as { code?: string }).code === "P2034") throw error; throw failure("PARENT_PERSISTENCE"); }
-              if (parent.metaAccountId !== wl.id) throw failure("PARENT_OWNERSHIP");
-            }
-            try { await persistAdSetMetadata(tx,[recovered],new Map([[recovered.campaign_id,parent.id]]),new Date()); }
-            catch (error) { if ((error as { code?: string }).code === "P2034") throw error; throw failure("ADSET_PERSISTENCE"); }
-            summary.wlFailed++; summary.failedWlNames.push(current.name);
-            await save(tx,"DONE",{},"FAILED",`${incomplete.message} Metadata terverifikasi telah dipulihkan; jalankan Sync baru untuk mengambil histori dengan snapshot baru.`);
-          });
+          const next = beginHierarchyRecovery(cursor, page.data, range);
+          await transaction(tx => save(tx, "ADSET_INSIGHTS", next));
           return result();
         }
         const next = nextPage(page.after);
