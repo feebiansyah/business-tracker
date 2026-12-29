@@ -119,16 +119,34 @@ export class MetaGraphClient {
     return typeof status === "number" ? status : undefined;
   }
 
-  // Homogeneous multi-ID GET; shares Sync deadlines, retries and usage handling.
+  // Graph batch supports v26+ (the root ids parameter no longer does).
+  // Every enclosed operation is a read-only GET; transport bounds stay shared.
   async getSyncMetadataBatch(kind: "adSets" | "campaigns", ids: string[], options: MetaSyncReadOptions): Promise<Record<string, unknown>> {
     if (!["adSets", "campaigns"].includes(kind) || !ids.length || ids.length > 10 || new Set(ids).size !== ids.length || ids.some(id => !/^\d{1,100}$/.test(id))) throw new MetaApiError("Batch metadata pemulihan tidak valid.");
     const url = new URL(`${this.baseUrl}/`);
-    url.searchParams.set("ids", ids.join(","));
-    url.searchParams.set("fields", [...(kind === "adSets" ? adSetsRequest(ids[0]) : campaignsRequest(ids[0])).fields, "account_id"].join(","));
+    const fields = [...(kind === "adSets" ? adSetsRequest(ids[0]) : campaignsRequest(ids[0])).fields, "account_id"].join(",");
+    const body = new URLSearchParams({ batch: JSON.stringify(ids.map(id => ({ method: "GET", relative_url: `${id}?${new URLSearchParams({ fields })}` }))) });
     if (this.appSecretProof) url.searchParams.set("appsecret_proof", this.appSecretProof);
-    const payload = await this.fetchSyncPage<never>(url, options) as unknown;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload) || Object.keys(payload).some(id => !ids.includes(id))) throw new MetaApiError("Respons batch metadata tidak valid.");
-    return payload as Record<string, unknown>;
+    const payload = await this.fetchSyncPage<never>(url, options, { method: "POST", body }) as unknown;
+    if (!Array.isArray(payload) || payload.length !== ids.length) throw new MetaApiError("Respons batch metadata tidak lengkap.");
+    const nodes: Record<string, unknown> = {};
+    let highestUsage = this.usagePercent;
+    for (let i = 0; i < ids.length; i++) {
+      const part = payload[i] as { code?: number; body?: string; headers?: { name: string; value: string }[] } | null;
+      if (!part || !Number.isInteger(part.code) || typeof part.body !== "string") throw new MetaApiError("Subrespons batch metadata tidak valid.");
+      let node: Record<string, unknown>;
+      try { node = JSON.parse(part.body); } catch { throw new MetaApiError("Isi batch metadata tidak valid."); }
+      if (!node || typeof node !== "object" || Array.isArray(node)) throw new MetaApiError("Isi batch metadata tidak valid.");
+      if (part.code === 429 && !Number.isSafeInteger((node.error as { code?: number } | undefined)?.code)) node.error = { code: 4 };
+      if ((part.code! < 200 || part.code! >= 300) && !node.error) throw new MetaApiError("Pembacaan batch metadata gagal.");
+      if (Array.isArray(part.headers)) {
+        this.readUsageHeaders(new Headers(part.headers.map(header => [header.name, header.value])));
+        highestUsage = Math.max(highestUsage, this.usagePercent);
+      }
+      nodes[ids[i]] = node;
+    }
+    this.usagePercent = highestUsage;
+    return nodes;
   }
 
   // Direct-node reads retained for existing callers.
@@ -162,7 +180,7 @@ export class MetaGraphClient {
     return { data: payload.data, ...(after ? { after } : {}) };
   }
 
-  private async fetchSyncPage<T>(url: URL, options: MetaSyncReadOptions): Promise<MetaPage<T>> {
+  private async fetchSyncPage<T>(url: URL, options: MetaSyncReadOptions, requestOptions?: { method: "POST"; body: URLSearchParams }): Promise<MetaPage<T>> {
     const controller = new AbortController();
     const check = () => {
       if (controller.signal.aborted) throw controller.signal.reason;
@@ -180,7 +198,7 @@ export class MetaGraphClient {
         const signal = AbortSignal.any([controller.signal,request.signal]);
         let response: Response, payload: MetaPage<T>;
         try {
-          response = await fetch(url,{ headers: { Authorization: `Bearer ${this.config.accessToken}` }, cache: "no-store", signal });
+          response = await fetch(url,{ ...requestOptions, headers: { Authorization: `Bearer ${this.config.accessToken}` }, cache: "no-store", signal });
           this.readUsageHeaders(response.headers);
           payload = await response.json() as MetaPage<T>;
           signal.throwIfAborted(); check();

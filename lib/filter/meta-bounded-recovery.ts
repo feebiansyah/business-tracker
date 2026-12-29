@@ -6,7 +6,7 @@ import { campaignSyncMetadata, type SyncCursor } from "./meta-sync-work";
 import { upsertCampaignMetadata } from "./persistence";
 import { MetaHierarchyRecoveryError, type RecoveryStage } from "./meta-hierarchy-recovery";
 
-type Identity = { id: string; campaignId: string };
+type Identity = { id: string; campaignId: string; historySince: string };
 type Node<T> = T & { account_id?: string };
 export type RecoveryBudget = { rounds: number; requests: number; identities: Identity[] };
 export type RecoveryJob = {
@@ -24,7 +24,7 @@ export function beginHierarchyRecovery(cursor: SyncCursor, rows: MetaAdSetInsigh
   const budget = cursor.recoveryBudget ?? { rounds: 0, requests: 0, identities: [] };
   for (const row of rows) {
     if (known.has(row.adset_id)) continue;
-    const ref = { id: row.adset_id, campaignId: row.campaign_id };
+    const ref = { id: row.adset_id, campaignId: row.campaign_id, historySince: range.since };
     if (typeof ref.id !== "string" || typeof ref.campaignId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(ref.id) || !/^[A-Za-z0-9_-]{1,100}$/.test(ref.campaignId) || (refs.has(ref.id) && refs.get(ref.id)!.campaignId !== ref.campaignId) || !/^\d{4}-\d{2}-\d{2}$/.test(row.date_start) || !Number.isFinite(Date.parse(row.date_start)) || new Date(row.date_start).toISOString().slice(0, 10) !== row.date_start || row.date_start < range.since || row.date_start > range.until || row.date_stop !== row.date_start) throw failure(ref, "INSIGHT_IDENTITY");
     if (budget.identities.some(old => old.id === ref.id)) throw failure(ref, "RECOVERY_SNAPSHOT");
     refs.set(ref.id, ref);
@@ -128,8 +128,18 @@ export async function recoverHierarchyUnit(input: {
       }
       for (const expected of budget.identities) {
         if (!scope.some(row => row.metaAdSetId === expected.id && row.metaCampaignId === expected.campaignId)) throw failure(expected, "RECOVERY_SNAPSHOT");
+        if (typeof expected.historySince !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(expected.historySince) || !Number.isFinite(Date.parse(expected.historySince)) || new Date(expected.historySince).toISOString().slice(0, 10) !== expected.historySince || expected.historySince > targetDate) throw failure(expected, "RECOVERY_SNAPSHOT");
       }
-      await save(tx, { inactive: cursor.inactive, recoveryBudget: budget, adSetHistory: planAdSetHistory(scope, targetDate, !!cursor.inactive), rangeIndex: 0 });
+      // Replay the whole interrupted query range for recovered IDs. Metadata
+      // dates/checkpoints cannot prove that already observed earlier history is
+      // covered. Keep real metadata and the validated snapshot unchanged.
+      const planningScope = scope.map(row => {
+        const evidence = budget.identities.find(ref => ref.id === row.metaAdSetId);
+        if (!evidence || !row.startDate) return row; // Missing metadata dates stay incomplete.
+        return { ...row, startDate: row.startDate < evidence.historySince ? row.startDate : evidence.historySince, historySyncedThrough: null };
+      });
+      const plan = planAdSetHistory(planningScope, targetDate, !!cursor.inactive);
+      await save(tx, { inactive: cursor.inactive, recoveryBudget: budget, adSetHistory: { ...plan, adSets: scope }, rangeIndex: 0 });
     });
   }
 }
