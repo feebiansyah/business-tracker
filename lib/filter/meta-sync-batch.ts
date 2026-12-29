@@ -219,6 +219,30 @@ export async function runMetaSyncBatch({ shopeeAccountId, owner, now = new Date(
         });
       } else {
         const page = await client.getSyncPage<MetaAdSetInsight>("adSetInsights",current.accountId,unit.range,{ ...options, after: cursor.after });
+        const known = new Set(scope.map(row => row.metaAdSetId));
+        const missing = page.data.find(row => !known.has(row.adset_id));
+        if (missing) {
+          // Never expand this run's immutable snapshot. A verified node is stored
+          // for a subsequent run, while this WL remains visibly incomplete.
+          const incomplete = new AdSetHierarchyIncompleteError(missing.adset_id);
+          const matching = page.data.filter(row => row.adset_id === missing.adset_id);
+          if (matching.some(row => row.campaign_id !== missing.campaign_id || !/^\d{4}-\d{2}-\d{2}$/.test(row.date_start) || !Number.isFinite(Date.parse(row.date_start)) || row.date_start < range.since || row.date_start > range.until || row.date_stop !== row.date_start)) throw incomplete;
+          let recovered: MetaAdSet & { account_id?: string };
+          try { recovered = await client.getSyncAdSetMetadata(missing.adset_id,options); }
+          catch (error) { if (error instanceof MetaSyncPauseError || isRateLimit(error)) throw error; throw incomplete; }
+          if (!recovered || recovered.id !== missing.adset_id || recovered.account_id !== current.accountId.replace(/^act_/, "") || recovered.campaign_id !== missing.campaign_id) throw incomplete;
+          if (current.position < summary.wlTotal-1) await client.waitBetweenAccounts();
+          await transaction(async tx => {
+            const owned = await tx.metaAccount.findFirst({ where: { id: wl.id, shopeeAccountId, accountId: current.accountId }, select: { id: true } });
+            if (!owned) throw incomplete;
+            const parents = await tx.campaign.findMany({ where: { metaAccountId: wl.id, metaCampaignId: recovered.campaign_id }, select: { id: true, metaCampaignId: true } });
+            if (!parents.some(parent => parent.metaCampaignId === recovered.campaign_id)) throw incomplete;
+            await persistAdSetMetadata(tx,[recovered],new Map(parents.map(parent => [parent.metaCampaignId,parent.id])),new Date());
+            summary.wlFailed++; summary.failedWlNames.push(current.name);
+            await save(tx,"DONE",{},"FAILED",`${incomplete.message} Metadata terverifikasi telah dipulihkan; jalankan Sync baru untuk mengambil histori dengan snapshot baru.`);
+          });
+          return result();
+        }
         const next = nextPage(page.after);
         await transaction(async tx => {
           await persistAdSetInsightPage(tx,scope,range,page.data,false,new Date());

@@ -119,6 +119,15 @@ export class MetaGraphClient {
     return typeof status === "number" ? status : undefined;
   }
 
+  // One-node recovery only; shares all Sync deadlines, usage and rate-limit handling.
+  async getSyncAdSetMetadata(metaAdSetId: string, options: MetaSyncReadOptions): Promise<MetaAdSet & { account_id?: string }> {
+    if (!/^\d{1,100}$/.test(metaAdSetId)) throw new MetaApiError("Identitas Ad Set pemulihan tidak valid.");
+    const url = new URL(`${this.baseUrl}/${metaAdSetId}`);
+    url.searchParams.set("fields", [...adSetsRequest(metaAdSetId).fields, "account_id"].join(","));
+    if (this.appSecretProof) url.searchParams.set("appsecret_proof", this.appSecretProof);
+    return await this.fetchSyncPage<never>(url, options) as unknown as MetaAdSet & { account_id?: string };
+  }
+
   async getSyncPage<T>(kind: MetaSyncReadKind, accountId: string, range: MetaInsightRange | undefined, options: MetaSyncReadOptions): Promise<{ data: T[]; after?: string }> {
     if ((kind === "spend" || kind === "insights" || kind === "adSetInsights") && !range) throw new MetaApiError("Rentang Sync Meta tidak valid.");
     const request: { path: string; fields: string[]; params?: Record<string,string> } = kind === "campaigns" ? campaignsRequest(accountId) : kind === "adSets" ? adSetsRequest(accountId) : kind === "ads" ? adsRequest(accountId) : kind === "adSetInsights" ? adSetInsightsRequest(accountId,range!) : kind === "spend" ? accountDailySpendRequest(accountId,range!) : campaignInsightsRequest(accountId,range!);
