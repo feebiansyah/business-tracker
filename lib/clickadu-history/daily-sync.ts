@@ -17,8 +17,8 @@ export class ClickaduDailySyncError extends Error {
   constructor(message: string) { super(message); this.name = "ClickaduDailySyncError"; }
 }
 
-export function indonesiaToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+export function clickaduToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "EST", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
 export function getClickaduSyncStart(input: { checkpoint: string | null; latestMetricDate: string | null; today: string }) {

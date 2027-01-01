@@ -18,7 +18,7 @@ import {
   getClickaduConfigPageData,
   saveClickaduConfig,
 } from "../../../../lib/clickadu-roi/config-repository";
-import { ClickaduDailySyncError, indonesiaToday, syncClickaduDailyMetrics } from "../../../../lib/clickadu-history/daily-sync";
+import { ClickaduDailySyncError, clickaduToday, syncClickaduDailyMetrics } from "../../../../lib/clickadu-history/daily-sync";
 import { ClickaduDailyHistoryClient } from "../../../../lib/clickadu-history/client";
 import { persistClickaduDailyMetricAndCheckpoint } from "../../../../lib/clickadu-history/persistence";
 import { getClickaduDailyHistory, getClickaduDailySyncConfigs } from "../../../../lib/clickadu-history/queries";
@@ -32,7 +32,7 @@ export async function syncClickaduDailyAction(shopeeAccountId: number) {
     if (!credential) throw new ClickaduDailySyncError("Koneksi Clickadu belum dikonfigurasi.");
     const client = new ClickaduDailyHistoryClient(decryptTrafficSecret(credential.encryptedSecret));
     const result = await syncClickaduDailyMetrics(
-      { shopeeAccountId, today: indonesiaToday() },
+      { shopeeAccountId, today: clickaduToday() },
       {
         loadConfigs: (accountId) => getClickaduDailySyncConfigs(prisma, accountId),
         getStatistics: (input) => client.getStatistics(input),

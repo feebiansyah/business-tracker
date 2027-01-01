@@ -30,7 +30,7 @@ export class ClickaduDailyHistoryClient {
     url.searchParams.set("dateTill", date);
     url.searchParams.set("groupBy", "date");
     url.searchParams.append("campaignId[]", campaignId);
-    url.searchParams.set("timezone", "Asia/Bangkok");
+    url.searchParams.set("timezone", "EST");
     url.searchParams.set("withTestExpenses", "1");
     url.searchParams.set("limit", String(PAGE_SIZE));
 
