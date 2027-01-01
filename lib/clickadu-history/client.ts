@@ -56,6 +56,12 @@ export class ClickaduDailyHistoryClient {
         const reportedTotal = money(record(result.totals).spent);
         if (total !== null && !total.eq(reportedTotal)) throw invalidResponse();
         total = reportedTotal;
+        // Clickadu also returns a singleton zero placeholder without a date on
+        // paused/no-report days. Do not synthesize a dated zero or block later days.
+        if (page === 1 && pages === 1 && result.items.length === 1 && reportedTotal.isZero()) {
+          const placeholder = record(result.items[0]);
+          if (placeholder.date === undefined && money(placeholder.spent).isZero()) return [];
+        }
         for (const item of result.items) {
           const row = record(item);
           // A single day grouped only by date has one unique dated aggregate.
