@@ -44,9 +44,9 @@ export async function syncClickaduDailyAction(shopeeAccountId: number) {
     const coverage = result.from && result.through ? ` (${result.from}–${result.through})` : "";
     const syncedCampaignCount = result.configCount - result.skippedCampaigns.length;
     const skipped = result.skippedCampaigns.length > 0
-      ? ` ${result.skippedCampaigns.length} campaign lama tanpa laporan dilewati.`
+      ? ` ${result.skippedCampaigns.length} campaign memiliki tanggal yang belum tersedia atau gagal.`
       : "";
-    return { success: true as const, message: `${syncedCampaignCount} campaign, ${result.dateCount} tanggal berhasil disinkronkan${coverage}.${skipped}` };
+    return { success: true as const, message: `${syncedCampaignCount} campaign lengkap, ${result.dateCount} tanggal berhasil disinkronkan${coverage}.${skipped}` };
   } catch (error) {
     const message = error instanceof ClickaduDailySyncError || error instanceof ClickaduApiError
       ? error.message

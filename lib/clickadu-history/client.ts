@@ -44,7 +44,8 @@ export class ClickaduDailyHistoryClient {
         // Observed empty reports can contain items: [] with no pagination/totals.
         // This is UNKNOWN, not page 0/1 and not a verified zero-spend date.
         if (Array.isArray(result.items) && result.items.length === 0) {
-          throw new ClickaduApiError("Data harian Clickadu belum tersedia; spend dan checkpoint tanggal ini tidak diubah.");
+          if (page === 1) return [];
+          throw invalidResponse();
         }
         const reportedPages = pageNumber(result.totalPages);
         if (pageNumber(result.page) !== page || result.perPage !== String(PAGE_SIZE)

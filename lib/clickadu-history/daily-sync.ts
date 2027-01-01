@@ -3,7 +3,7 @@ import { ClickaduApiError } from "../clickadu-roi/client.ts";
 import type { ClickaduStatisticsInput, ClickaduZoneStatistic } from "../clickadu-roi/types.ts";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-export type ClickaduDailyMetricInput = { clickaduCampaignConfigId: number; date: string; spendUsd: string | null; dailyBudget: string | null };
+export type ClickaduDailyMetricInput = { clickaduCampaignConfigId: number; date: string; spendUsd: string | null; dailyBudget: string | null; advanceCheckpoint?: boolean };
 type DailyConfig = { id: number; campaignId: string; historySyncedThrough: string | null; latestMetricDate: string | null };
 type CampaignSnapshot = Record<string, unknown>;
 export type ClickaduDailySyncDependencies = {
@@ -56,17 +56,24 @@ export async function syncClickaduDailyMetrics(input: { shopeeAccountId: number;
   for (const config of configs) {
     const start = getClickaduSyncStart({ checkpoint: config.historySyncedThrough, latestMetricDate: config.latestMetricDate, today: input.today });
     if (earliestStart === null || start < earliestStart) earliestStart = start;
+    let hasGap = false;
     for (const date of listDatesInclusive(start, input.today)) {
       try {
         const statistics = await deps.getStatistics({ campaignIds: [config.campaignId], dateFrom: date, dateTill: date });
         const spendUsd = sumZoneSpend(statistics);
-        if (spendUsd === null) throw new ClickaduDailySyncError("Data spend harian belum tersedia.");
+        if (spendUsd === null) {
+          // Empty reports (e.g. paused days) are unknown, but must not block newer dates.
+          if (!hasGap) unavailableCampaigns.push({ campaignId: config.campaignId, date, reason: "Data spend harian belum tersedia." });
+          hasGap = true;
+          continue;
+        }
         const campaign = date === input.today ? await deps.getCampaign(config.campaignId) : {};
-        await deps.persistDay({ clickaduCampaignConfigId: config.id, date, spendUsd, dailyBudget: dailyBudgetSnapshot(campaign, date, input.today) });
+        await deps.persistDay({ clickaduCampaignConfigId: config.id, date, spendUsd, dailyBudget: dailyBudgetSnapshot(campaign, date, input.today), ...(hasGap ? { advanceCheckpoint: false } : {}) });
         dateCount += 1;
       } catch (error) {
         const reason = error instanceof ClickaduApiError || error instanceof ClickaduDailySyncError ? error.message : "Pengambilan atau penyimpanan data harian gagal.";
         if (error instanceof ClickaduApiError || error instanceof ClickaduDailySyncError) {
+          if (hasGap) unavailableCampaigns.pop();
           unavailableCampaigns.push({ campaignId: config.campaignId, date, reason });
           break;
         }

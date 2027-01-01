@@ -34,6 +34,7 @@ export function upsertClickaduDailyMetric(db: DailyMetricDb, input: ClickaduDail
 export async function persistClickaduDailyMetricAndCheckpoint(db: PrismaClient, input: ClickaduDailyMetricInput) {
   return db.$transaction(async (tx) => {
     const metric = await upsertClickaduDailyMetric(tx, input);
+    if (input.advanceCheckpoint === false) return metric;
     const checkpoint = new Date(`${input.date}T00:00:00.000Z`);
     await tx.clickaduCampaignConfig.updateMany({
       where: {
