@@ -1,5 +1,4 @@
 import { Prisma, type PrismaClient } from "../generated/prisma/client.ts";
-import { trafficFxSql } from "../traffic-roi/daily-fx.ts";
 import { calculateClickaduDailyFinancials } from "./financials.ts";
 import type { ClickaduHistoryParams, ClickaduHistorySortKey } from "./server-pagination.ts";
 
@@ -9,9 +8,9 @@ type HistorySqlRow = { id: number; date: Date; spendUsd: Prisma.Decimal | null; 
 const historyOrderColumns: Record<ClickaduHistorySortKey, string> = {
   date: "metric.date",
   spendUsd: "metric.spendUsd",
-  spendIdr: `metric.spendUsd * ${trafficFxSql("metric.date")}`,
+  spendIdr: "metric.spendUsd * 19000",
   commission: "metric.commissionIdr",
-  profit: `metric.commissionIdr - metric.spendUsd * ${trafficFxSql("metric.date")}`,
+  profit: "metric.commissionIdr - metric.spendUsd * 19000",
 };
 
 export async function getClickaduDailySyncConfigs(db: Pick<PrismaClient, "clickaduCampaignConfig">, shopeeAccountId: number) {
@@ -68,7 +67,7 @@ export async function getClickaduDailyHistory(
       date: row.date.toISOString().slice(0, 10),
       spendUsd: row.spendUsd?.toString() ?? null,
       commissionIdr: row.commissionIdr?.toString() ?? null,
-      ...calculateClickaduDailyFinancials(row.spendUsd?.toString() ?? null, row.commissionIdr?.toString() ?? null, row.date.toISOString().slice(0, 10)),
+      ...calculateClickaduDailyFinancials(row.spendUsd?.toString() ?? null, row.commissionIdr?.toString() ?? null),
     })),
     pagination: { page, pageSize: params.pageSize, total, pageCount },
     state: { ...params, page },

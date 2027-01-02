@@ -23,7 +23,7 @@ export function ShopeeClickaduOverview({ overview, dashboardState, preservedSear
   if (overview.summary === null) return (
     <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <h2 className="text-xl font-semibold tracking-tight text-slate-950">Overview Clickadu</h2>
-      <p className="mt-1 text-sm text-slate-500">Kurs: $1 = Rp19.000 s.d. 31 Des 2026 · Rp20.000 mulai 1 Jan 2027</p>
+      <p className="mt-1 text-sm text-slate-500">Kurs tetap: $1 = Rp19.000</p>
       <p className="py-10 text-center text-sm text-slate-500">Belum ada histori harian Clickadu dalam rentang tanggal ini.</p>
     </article>
   );
@@ -41,7 +41,7 @@ export function ShopeeClickaduOverview({ overview, dashboardState, preservedSear
     <article className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <header className="border-b border-slate-200 p-4 sm:p-6">
         <h2 className="text-xl font-semibold tracking-tight text-slate-950">Overview Clickadu</h2>
-        <p className="mt-1 text-sm text-slate-500">Kurs: $1 = Rp19.000 s.d. 31 Des 2026 · Rp20.000 mulai 1 Jan 2027</p>
+        <p className="mt-1 text-sm text-slate-500">Kurs tetap: $1 = Rp19.000</p>
         <dl className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {stats.map((stat) => <div key={stat.label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
             <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{stat.label}</dt>
