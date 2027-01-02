@@ -1,31 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {matchAccounts,validateSheet,jakartaToday,validateSpend} from "./validate.mjs";
-const serial = day => (Date.parse(day+"T00:00:00Z")-Date.UTC(1899,11,30))/86400000;
-const headers=["Tanggal","ABDAN","ABDAN2","ABDAN3"];
-const accounts=matchAccounts([{id:1,name:"Abdan"},{id:2,name:"Abdan 2"},{id:3,name:"ABDAN3"}]);
-test("exact account mapping; no guesses or duplicates",()=>{
-  assert.deepEqual(accounts.map(a=>a.id),[1,2,3]);
-  assert.throws(()=>matchAccounts([{id:1,name:"Abdan"}]));
-  assert.throws(()=>matchAccounts([...accounts,{id:4,name:"Abdan"}]));
+import {headers,dateSerial,jakartaToday,yesterday,matchAccounts,validateSheet,plan,assertReadback} from "./validate.mjs";
+const group="ABDAN",a=matchAccounts([{id:5,name:"Abdan"},{id:7,name:"Abdan 2"},{id:14,name:"ABdan3"}],group);
+const template=[headers(group),...["2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"].map(d=>[dateSerial(d)])];
+const record=(date="2026-12-28",spend=123)=>({accountId:5,date,spend});
+test("Jakarta yesterday across midnight and year",()=>{
+ assert.equal(jakartaToday(new Date("2026-12-31T17:00:00Z")),"2027-01-01");
+ assert.equal(yesterday(new Date("2026-12-31T17:00:00Z")),"2026-12-31");
+ assert.equal(yesterday(new Date("2027-01-02T01:00:00Z")),"2027-01-01");
 });
-test("typed sheet dates and headers, no duplicate or gap",()=>{
-  assert.equal(validateSheet([headers,[serial("2026-12-28")],[serial("2026-12-29"),0]])[1].date,"2026-12-29");
-  assert.throws(()=>validateSheet([headers,[serial("2026-12-28")],[serial("2026-12-28")]]));
-  assert.throws(()=>validateSheet([headers,[serial("2026-12-28")],[serial("2026-12-30")]]));
-  assert.throws(()=>validateSheet([["Tanggal","AB","ABDAN2","ABDAN3"],[serial("2026-12-28")]]));
-  assert.throws(()=>validateSheet([headers,[serial("2026-12-27")]]));
+test("exact account names, no duplicates",()=>{assert.equal(a[2].id,14);assert.throws(()=>matchAccounts([{id:5,name:"Abdan"}],group));assert.throws(()=>matchAccounts([...a,{id:22,name:"Abdan"}],group));});
+test("date and header mismatch stop writes",()=>{assert.throws(()=>validateSheet([headers(group),template[2]],group));assert.throws(()=>validateSheet(template,"NIPON"));});
+test("write only H-1, clear only exact trial values",()=>{
+ const input=structuredClone(template);input[6].push(600700,970509,48525);
+ const p=plan(group,input,a,[record()], "2027-01-01");
+ assert.equal(p.cells.filter(x=>x.clear).length,3);assert.equal(p.expected[6][1],"");assert.equal(p.expected[1][1],123);
+ assert.throws(()=>plan(group,input,a,[record("2027-01-02")],"2027-01-01"));
+ input[6][1]=1;assert.throws(()=>plan(group,input,a,[record()],"2027-01-01"));
 });
-test("year change and Jakarta midnight",()=>{
-  assert.equal(jakartaToday(new Date("2026-12-31T17:01:00Z")),"2027-01-01");
-  const dates=["2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01"];
-  assert.equal(validateSheet([headers,...dates.map(d=>[serial(d)])]).at(-1).date,"2027-01-01");
+test("write updates existing changed budget, preserve missing and genuine zero",()=>{
+ const input=structuredClone(template);input[1].push(111,222);
+ const p=plan(group,input,a,[record("2026-12-28",0)],"2027-01-01");
+ assert.equal(p.expected[1][1],0);assert.equal(p.expected[1][2],222);
+ assert.equal(plan(group,p.expected,a,[record("2026-12-28",0)],"2027-01-01").cells.length,0);
 });
-test("spend validation preserves cents and zeros, rejects duplicates and out-of-range",()=>{
-  const r={accountId:1,date:"2026-12-28",spend:"12.34"};
-  assert.equal(validateSpend([r],accounts,"2027-01-01")[0].spend,12.34);
-  assert.equal(validateSpend([{...r,spend:"0.00"}],accounts,"2027-01-01")[0].spend,0);
-  assert.throws(()=>validateSpend([r,r],accounts,"2027-01-01"));
-  assert.throws(()=>validateSpend([{...r,date:"2026-12-27"}],accounts,"2027-01-01"));
-  assert.throws(()=>validateSpend([{...r,spend:null}],accounts,"2027-01-01"));
+test("open-ended dates grow only as required",()=>{
+ const p=plan(group,template,a,[record("2027-01-03")],"2027-01-03");
+ assert.equal(p.expected.at(-1)[0],dateSerial("2027-01-03"));assert.equal(p.expected.at(-1)[1],123);assert.equal(p.cells.filter(x=>x.newDate).length,1);
+ assertReadback(p.expected,p.expected,group);
+ const bad=structuredClone(p.expected);bad[1][1]=3;assert.throws(()=>assertReadback(bad,p.expected,group));
 });

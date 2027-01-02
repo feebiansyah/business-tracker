@@ -1,72 +1,74 @@
 import mysql from "mysql2/promise";
 import {GoogleAuth} from "google-auth-library";
-import {FROM,SHEET_ID,matchAccounts,validateSheet,jakartaToday,validateSpend} from "./validate.mjs";
-
-let connection;
-let phase = "configuration";
-try {
-  const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON ?? "");
-  if(credentials.type !== "service_account" || typeof credentials.client_email !== "string" || typeof credentials.private_key !== "string") throw new Error("INVALID_CREDENTIALS");
-  if (!process.env.DATABASE_URL) throw new Error("NO_DATABASE_URL");
-  phase = "sheet_read";
-  const auth = new GoogleAuth({credentials,scopes:["https://www.googleapis.com/auth/spreadsheets"]});
-  const client = await auth.getClient();
-  const result = await client.request({url:"https://sheets.googleapis.com/v4/spreadsheets/"+SHEET_ID+"/values/"+encodeURIComponent("DATA!A:D"),params:{valueRenderOption:"UNFORMATTED_VALUE",dateTimeRenderOption:"SERIAL_NUMBER"},timeout:20000});
-  const sheetRows = validateSheet(result.data.values);
-  console.log(JSON.stringify({event:"SHEET_READ_OK",rows:sheetRows.length,first:sheetRows[0].date,last:sheetRows.at(-1).date}));
-  phase = "database_read";
-  connection = await mysql.createConnection(process.env.DATABASE_URL);
+import {FROM,GROUPS,matchAccounts,validateSheet,yesterday,plan,assertReadback} from "./validate.mjs";
+let connection,phase="configuration",group;
+try{
+  const credentials=JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON??"");
+  if(credentials.type!=="service_account"||typeof credentials.client_email!=="string"||typeof credentials.private_key!=="string"||!process.env.DATABASE_URL)throw new Error("BAD_CONFIG");
+  const end=yesterday();
+  phase="database_read";
+  connection=await mysql.createConnection(process.env.DATABASE_URL);
   await connection.query("SET SESSION TRANSACTION READ ONLY");
   await connection.beginTransaction();
-  const [names] = await connection.query("SELECT id,name FROM ShopeeAccount ORDER BY id");
-  const accounts = matchAccounts(names);
-  const end = jakartaToday();
-  const [raw] = await connection.execute(
-    "SELECT ma.shopeeAccountId AS accountId, DATE_FORMAT(s.date,'%Y-%m-%d') AS date, SUM(s.spend) AS spend FROM MetaAccountDailySpend s INNER JOIN MetaAccount ma ON ma.id=s.metaAccountId WHERE ma.shopeeAccountId IN (?,?,?) AND s.date BETWEEN ? AND ? GROUP BY ma.shopeeAccountId,s.date ORDER BY s.date,ma.shopeeAccountId",
-    [...accounts.map(a=>a.id),FROM,end]
-  );
-  const spend = validateSpend(raw,accounts,end);
+  const [names]=await connection.query("SELECT id,name FROM ShopeeAccount ORDER BY id");
+  const accountGroups=Object.fromEntries(Object.keys(GROUPS).map(g=>[g,matchAccounts(names,g)]));
+  const ids=Object.values(accountGroups).flat().map(a=>a.id);
+  if(new Set(ids).size!==15)throw new Error("DUPLICATE_ACCOUNT_ID");
+  const [raw]=await connection.execute(
+    "SELECT ma.shopeeAccountId AS accountId, DATE_FORMAT(s.date,'%Y-%m-%d') AS date, SUM(s.spend) AS spend FROM MetaAccountDailySpend s INNER JOIN MetaAccount ma ON ma.id=s.metaAccountId WHERE ma.shopeeAccountId IN ("+ids.map(()=>"?").join(",")+") AND s.date BETWEEN ? AND ? GROUP BY ma.shopeeAccountId,s.date ORDER BY s.date,ma.shopeeAccountId",
+    [...ids,FROM,end]);
   await connection.rollback();
-  phase = "write_preflight";
-  // The trial must never add rows, change dates, overwrite different existing values or edit formulas.
-  const url="https://sheets.googleapis.com/v4/spreadsheets/"+SHEET_ID+"/values";
-  const read=async (format)=> (await client.request({url:url+"/"+encodeURIComponent("DATA!A1:D32"),params:{valueRenderOption:format,dateTimeRenderOption:"SERIAL_NUMBER"},timeout:20000})).data.values;
-  const live=await read("UNFORMATTED_VALUE");
-  const liveRows=validateSheet(live);
-  if (JSON.stringify(live)!==JSON.stringify(result.data.values)) throw new Error("SHEET_CHANGED");
-  const formulas=await read("FORMULA");
-  if (formulas.some(row=>row.some(v=>typeof v==="string"&&v.startsWith("=")))) throw new Error("FORMULA_PRESENT");
-  if (!spend.length) throw new Error("NO_SOURCE_DATA");
-  const rowByDate=new Map(liveRows.map(r=>[r.date,r.row]));
-  const colById=new Map(accounts.map((a,i)=>[a.id,i+1]));
-  const writes=[];
-  for(const record of spend){
-    const row=rowByDate.get(record.date);
-    const col=colById.get(record.accountId);
-    if(!row || !col) throw new Error("OUTSIDE_TRIAL_RANGE");
-    const existing=live[row-1]?.[col];
-    if(existing===record.spend) continue;
-    if(existing!==undefined && existing!==null && existing!=="") throw new Error("EXISTING_VALUE_CONFLICT");
-    writes.push({range:"DATA!"+["A","B","C","D"][col]+row,values:[[record.spend]]});
+  await connection.end();connection=null;
+  const auth=new GoogleAuth({credentials,scopes:["https://www.googleapis.com/auth/spreadsheets"]});
+  const client=await auth.getClient();
+  const api=id=>"https://sheets.googleapis.com/v4/spreadsheets/"+id;
+  const request=async(url,opts={})=>(await client.request({url,timeout:30000,...opts})).data;
+  const read=async(id,rows,format="UNFORMATTED_VALUE")=>(await request(api(id)+"/values/"+encodeURIComponent("DATA!A1:D"+rows),{params:{valueRenderOption:format,dateTimeRenderOption:"SERIAL_NUMBER"}})).values;
+  const plans=[];
+  // Every target and account mapping is validated before the first write.
+  phase="sheet_preflight";
+  for(const [g,id] of Object.entries(GROUPS)){
+    group=g;
+    const meta=await request(api(id),{params:{fields:"spreadsheetId,properties(title),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))"}});
+    const sheet=meta.sheets?.filter(s=>s.properties.title==="DATA");
+    if(meta.spreadsheetId!==id||meta.properties.title!==g||sheet?.length!==1||sheet[0].properties.gridProperties.columnCount<4)throw new Error("WRONG_SHEET");
+    const sheetId=sheet[0].properties.sheetId,rows=sheet[0].properties.gridProperties.rowCount;
+    const values=await read(id,rows);
+    validateSheet(values,g);
+    const formulas=await read(id,rows,"FORMULA");
+    if(formulas.some(r=>r.some(v=>typeof v==="string"&&v.startsWith("="))))throw new Error("FORMULA_PRESENT");
+    const accounts=accountGroups[g],groupIds=new Set(accounts.map(a=>a.id));
+    const spends=raw.filter(r=>groupIds.has(r.accountId));
+    if(!spends.length)throw new Error("NO_SOURCE_DATA_"+g);
+    const p=plan(g,values,accounts,spends,end);
+    plans.push({g,id,sheetId,rows,values,accounts,...p});
   }
-  phase="sheet_write";
-  if(writes.length) await client.request({url:url+":batchUpdate",method:"POST",data:{valueInputOption:"RAW",data:writes},timeout:20000});
-  phase="verify";
-  const after=await read("UNFORMATTED_VALUE");
-  const afterRows=validateSheet(after);
-  if(JSON.stringify(afterRows)!==JSON.stringify(liveRows)) throw new Error("DATE_LAYOUT_CHANGED");
-  const expected = new Map(spend.map(r=>[r.date+"|"+colById.get(r.accountId),r.spend]));
-  for(const {row,date} of afterRows) for(let col=1;col<=3;col++){
-    const key=date+"|"+col;
-    const actual=after[row-1]?.[col]??"";
-    const wanted=expected.has(key)?expected.get(key):(live[row-1]?.[col]??"");
-    if(actual!==wanted) throw new Error("VERIFY_MISMATCH");
+  const results=[];
+  for(const p of plans){
+    group=p.g;phase="sheet_recheck";
+    const current=await read(p.id,p.rows);
+    if(JSON.stringify(current)!==JSON.stringify(p.values))throw new Error("CONCURRENT_SHEET_CHANGE");
+    const currentFormula=await read(p.id,p.rows,"FORMULA");
+    if(currentFormula.some(r=>r.some(v=>typeof v==="string"&&v.startsWith("="))))throw new Error("FORMULA_PRESENT");
+    const requests=[];
+    if(p.expected.length>p.rows)requests.push({appendDimension:{sheetId:p.sheetId,dimension:"ROWS",length:p.expected.length-p.rows}});
+    const newRows=p.expected.length-p.values.length;
+    if(newRows>0)requests.push(
+      {repeatCell:{range:{sheetId:p.sheetId,startRowIndex:p.values.length,endRowIndex:p.expected.length,startColumnIndex:0,endColumnIndex:1},cell:{userEnteredFormat:{numberFormat:{type:"DATE",pattern:"dd/mm/yyyy"}}},fields:"userEnteredFormat.numberFormat"}},
+      {repeatCell:{range:{sheetId:p.sheetId,startRowIndex:p.values.length,endRowIndex:p.expected.length,startColumnIndex:1,endColumnIndex:4},cell:{userEnteredFormat:{numberFormat:{type:"NUMBER",pattern:"#,##0"}}},fields:"userEnteredFormat.numberFormat"}}
+    );
+    for(const c of p.cells)requests.push({updateCells:{range:{sheetId:p.sheetId,startRowIndex:c.row,endRowIndex:c.row+1,startColumnIndex:c.col,endColumnIndex:c.col+1},rows:[{values:[c.clear?{}:{userEnteredValue:{numberValue:c.value}}]}],fields:"userEnteredValue"}});
+    phase="sheet_write";
+    if(requests.length)await request(api(p.id)+":batchUpdate",{method:"POST",data:{requests}});
+    phase="verify";
+    assertReadback(await read(p.id,Math.max(p.rows,p.expected.length)),p.expected,p.g);
+    const result={group:p.g,accounts:p.accounts,sourceCells:p.sourceCount,changedCells:p.cells.length,clearedTrial:p.cells.filter(c=>c.clear).length,missing:p.missing,newRows};
+    results.push(result);
+    console.log(JSON.stringify({event:"GROUP_SYNC_OK",...result,through:end}));
   }
-  console.log(JSON.stringify({event:"TRIAL_WRITE_OK",from:FROM,to:end,accounts,spend,spreadsheetWrites:writes.length,verifiedCells:spend.length,databaseWrites:0}));
-} catch(error) {
-  // Never print exception messages, request objects, credentials, or database URLs.
-  console.error(JSON.stringify({event:"TRIAL_WRITE_FAILED",phase,status:typeof error?.response?.status==="number"?error.response.status:null,code:typeof error?.code==="string" && /^[A-Z0-9_]{1,50}$/.test(error.code)?error.code:null}));
+  console.log(JSON.stringify({event:"ALL_SYNC_OK",from:FROM,through:end,groups:results,databaseWrites:0}));
+}catch(error){
+  const safe=typeof error?.message==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.message)?error.message:null;
+  console.error(JSON.stringify({event:"SYNC_FAILED",phase,group,status:typeof error?.response?.status==="number"?error.response.status:null,reason:safe,code:typeof error?.code==="string"&&/^[A-Z0-9_]{1,50}$/.test(error.code)?error.code:null}));
   process.exitCode=1;
-} finally {
-  if(connection) await connection.end().catch(()=>{});
-}
+}finally{if(connection)await connection.end().catch(()=>{});}
