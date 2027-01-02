@@ -1,8 +1,7 @@
 import "server-only";
 import Decimal from "decimal.js";
 import { Prisma } from "../generated/prisma/client.ts";
-import { CLICKADU_USD_IDR_RATE } from "../clickadu-history/financials.ts";
-import { ADSTERRA_USD_IDR_RATE } from "../adsterra-history/financials.ts";
+import { trafficUsdIdrRate } from "../traffic-roi/daily-fx.ts";
 import { calculateTotalDay, summarizeTotalDays } from "./total-overview.ts";
 import { parseDashboardParams } from "./params.ts";
 
@@ -46,8 +45,8 @@ export async function getShopeeTotalOverview(db: Pick<Prisma.TransactionClient, 
   `);
   const days = rows.map((row) => calculateTotalDay({ date: row.date.toISOString().slice(0, 10), operational: operationalAmount, sources: [
     { name: "Meta", spend: amount(row.metaSpend), cost: convert(row.metaSpend, "1.05"), commission: commission(row.metaCommission, row.metaCommissionCount) },
-    { name: "Clickadu", spend: convert(row.clickaduSpend, CLICKADU_USD_IDR_RATE), cost: convert(row.clickaduSpend, CLICKADU_USD_IDR_RATE), commission: commission(row.clickaduCommission, row.clickaduCommissionCount) },
-    { name: "Adsterra", spend: convert(row.adsterraSpend, ADSTERRA_USD_IDR_RATE), cost: convert(row.adsterraSpend, ADSTERRA_USD_IDR_RATE), commission: commission(row.adsterraCommission, row.adsterraCommissionCount) },
+    { name: "Clickadu", spend: convert(row.clickaduSpend, trafficUsdIdrRate(row.date.toISOString().slice(0, 10))), cost: convert(row.clickaduSpend, trafficUsdIdrRate(row.date.toISOString().slice(0, 10))), commission: commission(row.clickaduCommission, row.clickaduCommissionCount) },
+    { name: "Adsterra", spend: convert(row.adsterraSpend, trafficUsdIdrRate(row.date.toISOString().slice(0, 10))), cost: convert(row.adsterraSpend, trafficUsdIdrRate(row.date.toISOString().slice(0, 10))), commission: commission(row.adsterraCommission, row.adsterraCommissionCount) },
   ] }));
   return { days, summary: summarizeTotalDays(days) };
 }

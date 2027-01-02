@@ -1,12 +1,12 @@
 import Decimal from "decimal.js";
 import { Prisma } from "../generated/prisma/client.ts";
-import { ADSTERRA_USD_IDR_RATE, calculateAdsterraDailyFinancials } from "../adsterra-history/financials.ts";
+import { trafficFxSql, trafficUsdIdrRate, trafficFinancialsFromIdr } from "../traffic-roi/daily-fx.ts";
 import { parseAdsterraOverviewParams, type AdsterraOverviewParams, type AdsterraOverviewSortKey } from "./adsterra-overview-params.ts";
 
 type Database = Pick<Prisma.TransactionClient, "$queryRaw">;
 type SourceRow = { date: Date; spendUsd: Prisma.Decimal | string | null; commissionIdr: Prisma.Decimal | string | null };
 type QueryRow = SourceRow & { spendIdr: Prisma.Decimal | string | null; profitIdr: Prisma.Decimal | string | null; profitPercent: Prisma.Decimal | string | null };
-type SummaryRow = { total: bigint; spendUsd: Prisma.Decimal | string | null; commissionIdr: Prisma.Decimal | string | null };
+type SummaryRow = { total: bigint; spendIdr: Prisma.Decimal | string | null; spendUsd: Prisma.Decimal | string | null; commissionIdr: Prisma.Decimal | string | null };
 export type AdsterraOverviewDay = { date: string; spendUsd: string | null; spendIdr: string | null; commissionIdr: string | null; profitIdr: string | null; profitPercent: string | null };
 export type AdsterraOverviewSummary = Omit<AdsterraOverviewDay, "date">;
 export type AdsterraOverviewPagination = { page: number; pageSize: 25 | 50 | 100; total: number; pageCount: number };
@@ -19,10 +19,10 @@ const sum = (values: (Decimal | null)[]) => { const known = values.filter((value
 const percent = (spendIdr: string | null, profitIdr: string | null) => spendIdr === null || profitIdr === null || new Decimal(spendIdr).isZero() ? null : new Decimal(profitIdr).div(spendIdr).mul(100).toString();
 const pagination = (total: number, requested: number, pageSize: 25 | 50 | 100): AdsterraOverviewPagination => { const pageCount = Math.max(1, Math.ceil(total / pageSize)); return { total, pageSize, pageCount, page: Math.min(requested, pageCount) }; };
 
-function financials(spendUsd: Decimal | null, commissionIdr: Decimal | null): AdsterraOverviewSummary {
+function financials(spendUsd: Decimal | null, commissionIdr: Decimal | null, spendIdr: Decimal | null): AdsterraOverviewSummary {
   const spend = spendUsd?.toString() ?? null;
   const commission = commissionIdr?.toString() ?? null;
-  const result = calculateAdsterraDailyFinancials(spend, commission);
+  const result = trafficFinancialsFromIdr(spendIdr?.toString() ?? null, commission);
   return { spendUsd: spend, spendIdr: result.spendIdr, commissionIdr: commission, profitIdr: result.profitIdr, profitPercent: percent(result.spendIdr, result.profitIdr) };
 }
 
@@ -35,10 +35,10 @@ function dailyCte(shopeeAccountId: number, from: string, to: string) {
     WITH daily_metrics AS (
       SELECT metric.date,
         SUM(metric.spendUsd) AS spendUsd,
-        SUM(metric.spendUsd) * ${ADSTERRA_USD_IDR_RATE} AS spendIdr,
+        SUM(metric.spendUsd) * ${Prisma.raw(trafficFxSql("metric.date"))} AS spendIdr,
         SUM(metric.commissionIdr) AS commissionIdr,
-        SUM(metric.commissionIdr) - (SUM(metric.spendUsd) * ${ADSTERRA_USD_IDR_RATE}) AS profitIdr,
-        CASE WHEN SUM(metric.spendUsd) = 0 THEN NULL ELSE (SUM(metric.commissionIdr) - (SUM(metric.spendUsd) * ${ADSTERRA_USD_IDR_RATE})) / (SUM(metric.spendUsd) * ${ADSTERRA_USD_IDR_RATE}) * 100 END AS profitPercent
+        SUM(metric.commissionIdr) - (SUM(metric.spendUsd) * ${Prisma.raw(trafficFxSql("metric.date"))}) AS profitIdr,
+        CASE WHEN SUM(metric.spendUsd) = 0 THEN NULL ELSE (SUM(metric.commissionIdr) - (SUM(metric.spendUsd) * ${Prisma.raw(trafficFxSql("metric.date"))})) / (SUM(metric.spendUsd) * ${Prisma.raw(trafficFxSql("metric.date"))}) * 100 END AS profitPercent
       FROM AdsterraCampaignDailyMetric metric
       INNER JOIN AdsterraCampaignConfig config ON config.id = metric.adsterraCampaignConfigId
       WHERE config.shopeeAccountId = ${shopeeAccountId}
@@ -57,12 +57,12 @@ export function buildAdsterraOverview(rows: readonly SourceRow[]): Pick<Adsterra
     const commissionIdr = decimal(source.commissionIdr);
     grouped.set(key, { spendUsd: current.spendUsd === null ? spendUsd : spendUsd === null ? current.spendUsd : current.spendUsd.plus(spendUsd), commissionIdr: current.commissionIdr === null ? commissionIdr : commissionIdr === null ? current.commissionIdr : current.commissionIdr.plus(commissionIdr) });
   }
-  const days = [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([date, values]) => ({ date, ...financials(values.spendUsd, values.commissionIdr) }));
-  return { days, summary: days.length === 0 ? null : financials(sum(days.map((value) => decimal(value.spendUsd))), sum(days.map((value) => decimal(value.commissionIdr)))) };
+  const days = [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([date, values]) => ({ date, ...financials(values.spendUsd, values.commissionIdr, values.spendUsd?.mul(trafficUsdIdrRate(date)) ?? null) }));
+  return { days, summary: days.length === 0 ? null : financials(sum(days.map((value) => decimal(value.spendUsd))), sum(days.map((value) => decimal(value.commissionIdr))), sum(days.map((value) => decimal(value.spendIdr)))) };
 }
 
 export async function getShopeeAdsterraOverview(db: Database, shopeeAccountId: number, from: string, to: string, requestedState: AdsterraOverviewParams = parseAdsterraOverviewParams({})): Promise<AdsterraOverview> {
-  const summaryRows = await db.$queryRaw<SummaryRow[]>(Prisma.sql`${dailyCte(shopeeAccountId, from, to)} SELECT COUNT(*) AS total, SUM(spendUsd) AS spendUsd, SUM(commissionIdr) AS commissionIdr FROM daily_metrics`);
+  const summaryRows = await db.$queryRaw<SummaryRow[]>(Prisma.sql`${dailyCte(shopeeAccountId, from, to)} SELECT COUNT(*) AS total, SUM(spendUsd) AS spendUsd, SUM(commissionIdr) AS commissionIdr, SUM(spendIdr) AS spendIdr FROM daily_metrics`);
   const total = Number(summaryRows[0]?.total ?? 0);
   const page = pagination(total, requestedState.page, requestedState.pageSize);
   const state = { ...requestedState, page: page.page };
@@ -70,7 +70,5 @@ export async function getShopeeAdsterraOverview(db: Database, shopeeAccountId: n
   const direction = Prisma.raw(state.dir === "asc" ? "ASC" : "DESC");
   const pageRows = await db.$queryRaw<QueryRow[]>(Prisma.sql`${dailyCte(shopeeAccountId, from, to)} SELECT date, spendUsd, spendIdr, commissionIdr, profitIdr, profitPercent FROM daily_metrics ORDER BY ${order} IS NULL ASC, ${order} ${direction}, date DESC LIMIT ${page.pageSize} OFFSET ${(page.page - 1) * page.pageSize}`);
   const summary = summaryRows[0];
-  return { days: pageRows.map(row), summary: total === 0 ? null : financials(decimal(summary.spendUsd), decimal(summary.commissionIdr)), pagination: page, state };
+  return { days: pageRows.map(row), summary: total === 0 ? null : financials(decimal(summary.spendUsd), decimal(summary.commissionIdr), decimal(summary.spendIdr)), pagination: page, state };
 }
-
-export { ADSTERRA_USD_IDR_RATE };
